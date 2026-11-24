@@ -53,8 +53,13 @@ namespace apfel
     LogKth.push_back(0);
 
     // If xi happens to coincide with one of the nodes of the x-space
-    // grid, numerical instabilities may prevent the integrals from
-    // converging. In this eventuality, displace xi by a small amount.
+    // grid, kappa = xi / x = 1 at that node. The unpolarised
+    // splitting functions treat kappa = 1 exactly (kappa -> 1 limit as
+    // distributions in y, see gpdsplittingfunctionsunp_sl.cc) and are
+    // computed at xi. The NLO matching conditions do not: for them xi
+    // is displaced by a small amount (their non-logarithmic parts are
+    // set to zero above parton-level skewness one, which makes them
+    // numerically safe at kappa slightly above one).
     double xid = xi;
     for (double x : g.GetJointGrid().GetGrid())
       if (std::abs(x - xi) < eps12)
@@ -90,13 +95,13 @@ namespace apfel
     // ===============================================================
     // LO splitting function operators
     std::map<int, std::map<int, Operator>> OpMapLO;
-    const Operator O0ns{g, Pgpd0ns{xid}, IntEps, true};
-    const Operator O0qq{g, Pgpd0qq{xid}, IntEps, true};
-    const Operator O0gq{g, Pgpd0gq{xid}, IntEps, true};
+    const Operator O0ns{g, Pgpd0ns{xi}, IntEps, true};
+    const Operator O0qq{g, Pgpd0qq{xi}, IntEps, true};
+    const Operator O0gq{g, Pgpd0gq{xi}, IntEps, true};
     for (int nf = nfi; nf <= nff; nf++)
       {
-        const Operator O0qg{g, Pgpd0qg{nf, xid}, IntEps, true};
-        const Operator O0gg{g, Pgpd0gg{nf, xid}, IntEps, true};
+        const Operator O0qg{g, Pgpd0qg{nf, xi}, IntEps, true};
+        const Operator O0gg{g, Pgpd0gg{nf, xi}, IntEps, true};
         std::map<int, Operator> OM;
         OM.insert({EvolutionBasisQCD::PNSP, O0qq});
         OM.insert({EvolutionBasisQCD::PNSM, O0ns});
@@ -148,16 +153,20 @@ namespace apfel
     std::map<int, std::map<int, Operator>> OpMapNLO;
     for (int nf = nfi; nf <= nff; nf++)
       {
-        const Operator O1nsp{g, Pgpd1nsp{nf, xid}, IntEps, true};
-        const Operator O1nsm{g, Pgpd1nsm{nf, xid}, IntEps, true};
+        const Operator O1nsp{g, Pgpd1nsp{nf, xi}, IntEps, true};
+        const Operator O1nsm{g, Pgpd1nsm{nf, xi}, IntEps, true};
+        const Operator O1ps {g, Pgpd1ps{nf, xi},  IntEps, true};
+        const Operator O1qg {g, Pgpd1qg{nf, xi},  IntEps, true};
+        const Operator O1gq {g, Pgpd1gq{nf, xi},  IntEps, true};
+        const Operator O1gg {g, Pgpd1gg{nf, xi},  IntEps, true};
         std::map<int, Operator> OM;
         OM.insert({EvolutionBasisQCD::PNSP, O1nsp});
         OM.insert({EvolutionBasisQCD::PNSM, O1nsm});
         OM.insert({EvolutionBasisQCD::PNSV, O1nsm});
-        OM.insert({EvolutionBasisQCD::PQQ,  Zero});
-        OM.insert({EvolutionBasisQCD::PQG,  Zero});
-        OM.insert({EvolutionBasisQCD::PGQ,  Zero});
-        OM.insert({EvolutionBasisQCD::PGG,  Zero});
+        OM.insert({EvolutionBasisQCD::PQQ,  ( nf / 6. ) * ( O1nsp + O1ps )});
+        OM.insert({EvolutionBasisQCD::PQG,                O1qg});
+        OM.insert({EvolutionBasisQCD::PGQ,  ( nf / 6. ) * O1gq});
+        OM.insert({EvolutionBasisQCD::PGG,                O1gg});
         OpMapNLO.insert({nf, OM});
       }
 
