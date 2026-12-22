@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <vector>
 
 namespace apfel
 {
@@ -21,11 +22,12 @@ namespace apfel
     // +-distribution and a delta(1 - y) term (HDR Sec. 13.3.3;
     // derived and checked in LightConeGPDs, src/LCCorner.wl): P(y,
     // kappa -> 1) = [(a ln(1 - y) + b) / (1 - y)]_+ + Q(y) + D
-    // delta(1 - y), with support y < 1. The limit is used for |kappa -
-    // 1| < 1e-10 (error O(1e-10 ln^2(1e-10))).
+    // delta(1 - y), with support y < 1. The limit is used for |kappa
+    // - 1| < 1e-7 (error O(1e-7 ln^2(1e-7))): closer to 1 than that,
+    // the kernels at kappa != 1 lose accuracy.
     bool KappaOne(double const& kappa)
     {
-      return std::abs(kappa - 1) < 1e-10;
+      return std::abs(kappa - 1) < 1e-7;
     }
   }
 
@@ -202,141 +204,546 @@ namespace apfel
 
   namespace
   {
-    // Regular part of the two-loop (O(as^2), as = alpha_s/(4 pi))
-    // quark-in-quark GPD kernel P_qq^[1](x, xi), in parton-in-parton
-    // variables (parent momentum fraction 1, skewness xi > 0, x !=
-    // 1), summed over colour factors.  Regions: xi < 1: DGLAP xi<x<1,
-    // ERBL -xi<x<xi, q->qbar -1<x<-xi; xi > 1: -1<x<1, 1<x<xi,
-    // -xi<x<-1.  The singular part A/(1-x) (xi < 1) or (A/2)/|1-x|
-    // (xi > 1) is included here and subtracted in Regular().
-    double Pgpd1qq(double const& x, double const& xi, int const& nf)
+    // Two-loop (O(as^2), as = alpha_s/(4 pi)) unpolarised GPD kernels
+    // P^[1](x, kappa) = theta(1 - x) P1(x, kappa) + theta(kappa - 1)
+    // P2(x, kappa) at x > 0, x != 1, with kappa = xi / x. These are the
+    // compact expressions of App. B of the LightConeGPDs paper
+    // (paper/paper1), transcribed from its ancillary file
+    // anc/kernels.m, whose notation is followed. The poles A / (1 - x)
+    // in P1 and -A / 2 / (1 - x) in P2 of the diagonal kernels are
+    // included here. The closed forms lose accuracy for kappa -> 0 and
+    // for kappa x -> 1 (see the _small functions and
+    // AcrossKappaYOne()).
+    class TwoLoopKernels
+    {
+    public:
+      TwoLoopKernels(double const& x, double const& k):
+        _x(x), _k(k),
+        _lnx(log(x)),
+        _ln1mx(log(std::abs(1 - x))),
+        _ln1px(log1p(x)),
+        _ln1mk(k < 1 ? log1p(- k) : log(k - 1)),
+        _ln1pk(log1p(k)),
+        _ln2k(log(2 * k)),
+        _1mkx(- std::fma(k, x, - 1.)),
+        _1pkx(1 + k * x),
+        _d2(_1mkx * _1pkx),
+        _ln1mkx(log(std::abs(_1mkx))),
+        _ln1pkx(log1p(k * x)),
+        _phik(x < 1 ? Phi(k, 1 - k) : 0),
+        _phikx(Phi(k * x, _1mkx))
+      {
+      }
+      // Kernels: q -> q, q -> qbar, non-singlet plus and minus (qq +-
+      // qqb), pure singlet (one flavour), quark-gluon (one flavour),
+      // gluon-quark and gluon-gluon.
+      double qq(int const& nf) const
+      {
+        return ( _x < 1 ? P1qq(_x, _k, nf) : 0 ) + ( _k > 1 ? P2qq(_x, _k, nf) : 0 );
+      }
+      double qqb(int const& nf) const
+      {
+        return ( _x < 1 ? P1qqb(_x, _k) : 0 ) + ( _k > 1 ? P2qq(- _x, _k, nf) : 0 );
+      }
+      double nsp(int const& nf) const
+      {
+        return qq(nf) + qqb(nf);
+      }
+      double nsm(int const& nf) const
+      {
+        return qq(nf) - qqb(nf);
+      }
+      double ps(int const&) const
+      {
+        return ( _x < 1 ? P1ps(_x, _k) : 0 ) + ( _k > 1 ? P2ps(_x, _k) : 0 );
+      }
+      double qg(int const&) const
+      {
+        return ( _x < 1 ? P1qg(_x, _k) : 0 ) + ( _k > 1 ? P2qg(_x, _k) : 0 );
+      }
+      double gq(int const& nf) const
+      {
+        return ( _x < 1 ? P1gq(_x, _k, nf) : 0 ) + ( _k > 1 ? P2gq(_x, _k, nf) : 0 );
+      }
+      double gg(int const& nf) const
+      {
+        return ( _x < 1 ? P1gg(_x, _k, nf) : 0 ) + ( _k > 1 ? P2gg(_x, _k, nf) : 0 );
+      }
+
+    private:
+      double const _x, _k, _lnx, _ln1mx, _ln1px, _ln1mk, _ln1pk, _ln2k, _1mkx, _1pkx, _d2, _ln1mkx, _ln1pkx, _phik, _phikx;
+
+      static double sq(double const& a)
+      {
+        return a * a;
+      }
+      static double cb(double const& a)
+      {
+        return a * a * a;
+      }
+
+      // Symmetrisations in kappa and x
+      template<typename F> static double evenk(F const& f, double const& x, double const& k)
+      {
+        return f(x, k) + f(x, - k);
+      }
+      template<typename F> static double oddk(F const& f, double const& x, double const& k)
+      {
+        return f(x, k) - f(x, - k);
+      }
+      template<typename F> static double evenx(F const& f, double const& x, double const& k)
+      {
+        return f(x, k) + f(- x, k);
+      }
+
+      // Functions of x and k. Their arguments can only be +-_x and
+      // +-_k: denominators and logarithms are computed in the
+      // constructor. 1 - k x is computed there without rounding k x and
+      // used everywhere, which is essential for the cancellations at
+      // k x -> 1. d(x, k) = 1 + k x and _d2 = 1 - k^2 x^2.
+      double d(double const& x, double const& k) const
+      {
+        return ( x > 0 ) == ( k > 0 ) ? _1pkx : _1mkx;
+      }
+      double ln1pkx(double const& x, double const& k) const
+      {
+        return ( x > 0 ) == ( k > 0 ) ? _ln1pkx : _ln1mkx;
+      }
+      double la(double const& k) const
+      {
+        return ( k > 0 ? _ln1pk : _ln1mk ) - _ln2k;
+      }
+      double La(double const& x, double const& k) const
+      {
+        return _lnx + ( k > 0 ? _ln1pk : _ln1mk ) - ln1pkx(x, k);
+      }
+      double L(double const& x, double const& k) const
+      {
+        return ln1pkx(x, k) - ( x > 0 ? _ln1mx : _ln1px );
+      }
+      double Om(double const& x, double const& k) const
+      {
+        const double om = ( _ln1pkx - _ln1mkx ) * ( La(x, k) + La(x, - k) ) / 2 - _phikx;
+        return x > 0 ? om : - om;
+      }
+      static double Phi(double const& z, double const& omz)
+      {
+        return ( dilog(2 * z / ( 1 + z )) - dilog(- 2 * z / omz) ) / 2;
+      }
+      static double cL(double const& z)
+      {
+        return dilog(z) + ( z == 0 ? 0 : log(std::abs(z)) * log(std::abs(1 - z)) / 2 );
+      }
+      static double h(double const& l, double const& k)
+      {
+        return ( 1 + k ) * ( ( 4 - k ) * l - k * l * l );
+      }
+      double Chi(double const& x, double const& k) const
+      {
+        return La(x, k) * L(x, k) + La(x, - k) * L(x, - k) + sq(La(x, k) - La(x, - k)) / 2;
+      }
+      double Psi(double const& x, double const& k) const
+      {
+        return La(x, k) * La(x, - k) - Pi2 / 3
+               + evenk([&] (double const& X, double const& K)
+        {
+          return La(X, K) * L(- X, K) + 2 * cL(( 1 + K ) * X / ( 1 + X ));
+        }, x, k);
+      }
+      double Theta(double const& x, double const& k) const
+      {
+        return L(x, - k) * ( La(x, k) + La(x, - k) ) + sq(La(x, - k)) / 2
+               + ( x > 0 ? 2 * cL(( 1 - x ) / d(x, k)) : 2 * cL(- ( 1 + k ) * x / ( 1 - x )) - 2 * Pi2 / 3 );
+      }
+
+      // Rational functions
+      double pqq(double const& x, double const& k) const
+      {
+        return (1 + k) * (1 - x + 2 * k * x) / (k * d(x, k) * (1 - x));
+      }
+      double pqg(double const& x, double const& k) const
+      {
+        return (1 + k) * (1 - 2 * x + k * x) / (k * d(x, k) * _d2);
+      }
+      double pgq(double const& x, double const& k) const
+      {
+        return (1 + k) * (2 - x + k * x) / (k * x * d(x, k));
+      }
+      double pgg(double const& x, double const& k) const
+      {
+        return (1 + k) / (k * x * _d2) * (2 * (1 + sq(x)) / d(x, k) + 2 * k * (1 - k) * sq(x) / (1 - x) - (1 - k) * x);
+      }
+      double rqq(double const& x, double const& k) const
+      {
+        return (1 + k) / (k * d(x, k));
+      }
+      double rqg(double const& x, double const& k) const
+      {
+        return 2 * (1 + k) * x / (k * sq(d(x, k)) * d(x, -k));
+      }
+      double rgq(double const& x, double const& k) const
+      {
+        return -(1 - sq(k)) / (k * d(x, k));
+      }
+      double rgg(double const& x, double const& k) const
+      {
+        return 2 * (1 + k) / sq(d(x, k)) - sq(1 + k) / (k * _d2);
+      }
+      double pbqq(double const& x, double const& k) const
+      {
+        return ( pqq(x, k) + pqq(x, - k) ) / 2;
+      }
+      double pbqg(double const& x, double const& k) const
+      {
+        return ( pqg(x, k) + pqg(x, - k) ) / 2;
+      }
+      double pbgq(double const& x, double const& k) const
+      {
+        return ( pgq(x, k) + pgq(x, - k) ) / 2;
+      }
+      double pbgg(double const& x, double const& k) const
+      {
+        return ( pgg(x, k) + pgg(x, - k) ) / 2;
+      }
+      double rbqg(double const& x, double const& k) const
+      {
+        return ( rqg(x, k) + rqg(x, - k) ) / 2;
+      }
+      double rbgq(double const& x, double const& k) const
+      {
+        return ( rgq(x, k) + rgq(x, - k) ) / 2;
+      }
+
+      // Non-singlet kernels
+      double Pnf(double const& x, double const& k) const
+      {
+        return -4. / 3 * (pqq(x, k) * (5. / 3 + La(x, k)) + rqq(x, k));
+      }
+
+      double P1qq(double const& x, double const& k, int const& nf) const
+      {
+        return sq(CF) * (4 * pbqq(x, k) * Chi(x, k) - 8 * (1 + sq(k) * x) / (k * _d2) * (_phik + Om(x, k))
+                         + evenk([&] (double const& X, double const& K)
+        {
+          return 2 * rqq(X, K) - 3 * pqq(X, K) * La(X, K) - rqq(-X, K) * (La(X, K) + sq(La(X, K)));
+        }, x, k)) +
+        CF * CA * (pbqq(x, k) * (2 * La(x, k) * La(x, -k) - 2 * Pi2 / 3) + 4 * (1 + sq(k) * x) / (k * _d2) * (_phik + Om(x, k))
+                   + evenk([&] (double const& X, double const& K)
+        {
+          return pqq(X, K) * (67. / 9 + 11. / 3 * La(X, K)) + 17. / 3 * rqq(X, K)
+                 + (1 + sq(K) * X) / (K * _d2) * sq(La(X, K));
+        }, x, k)) +
+        CF * TR * nf * evenk([&] (double const& X, double const& K)
+        {
+          return Pnf(X, K);
+        }, x, k);
+      }
+
+      double P2qq(double const& x, double const& k, int const& nf) const
+      {
+        return sq(CF) * (-4 * pbqq(x, k) * Theta(x, k)
+                         + 2 * (1 + sq(k) * x) / (k * _d2) * (4 * Om(x, k) + sq(La(-x, -k)) - 2 * la(k) * la(-k) - Pi2 / 3)
+                         - 2 * rqq(x, -k) + 3 * pqq(x, -k) * La(x, -k) + rqq(-x, -k) * (La(x, -k) + sq(La(x, -k)))
+                         + oddk([&] (double const& X, double const& K)
+        {
+          return rqq(-X, K) * (la(K) + sq(la(K)));
+        }, x, k)) +
+        CF * CA * (pbqq(x, k) * (2 * Theta(x, k) - 2 * L(x, -k) * La(x, -k) + Pi2 / 3)
+                   - (1 + sq(k) * x) / (k * _d2) * (4 * Om(x, k) + sq(La(-x, -k)))
+                   - pqq(x, -k) * (67. / 9 + 11. / 3 * La(x, -k) + sq(La(x, -k))) - 17. / 3 * rqq(x, -k)) -
+        CF * TR * nf * Pnf(x, -k);
+      }
+
+      double P1qqb(double const& x, double const& k) const
+      {
+        return CF * (CF - CA / 2) * (4 * pbqq(-x, k) * Psi(x, k)
+                                     + 2 * (1 - sq(k) * x) / (k * _d2) * (4 * _phik + 4 * Om(x, k) + sq(La(x, k)) - sq(La(x, -k))));
+      }
+
+      // Singlet kernels
+      double P1ps(double const& x, double const& k) const
+      {
+        return CF * TR * (4 * (1 - x) * (4 - sq(k) * x) / (sq(k) * x * _d2) + 2 / sq(k) * (h(La(x, k), k) / d(x, -k) + h(La(x, -k), -k) / d(x, k))
+                          - 8 * (1 - sq(k)) / (cb(k) * x) * (_phik + Om(x, k)));
+      }
+
+      double P2ps(double const& x, double const& k) const
+      {
+        return CF * TR * (4 * (1 - k) * (4 - k) / (sq(k) * _d2) - 2 / sq(k) * (h(La(x, -k), -k) / d(x, k) + h(La(-x, -k), -k) / d(x, -k))
+                          - 4 * (h(la(k), k) - h(la(-k), -k)) / (sq(k) * _d2) + 8 * (1 - sq(k)) / (cb(k) * x) * Om(x, k));
+      }
+
+      double P1gq(double const& x, double const& k, int const& nf) const
+      {
+        return sq(CF) * (pbgq(x, k) * (6 * (L(x, k) + L(x, -k)) - 2 * (sq(L(x, k)) + sq(L(x, -k)))) + 4 * rbgq(x, k) * (L(x, k) + L(x, -k))
+                         - 12 * (1 + x - 2 * sq(k) * x) / _d2
+                         + evenk([&] (double const& X, double const& K)
+        {
+          return 2 * rgq(X, K) * La(X, K)
+                 + sq(1 + K) / K * (3 * La(X, K) / d(X, -K) - sq(La(X, K)) / d(X, K));
+        }, x, k)) +
+        CF * CA * (pbgq(x, k) * (4 * Chi(x, k) + 2 * La(x, k) * La(x, -k) + 2 * (sq(L(x, k)) + sq(L(x, -k)))
+                                 - 22. / 3 * (L(x, k) + L(x, -k)) - 2 * Pi2 / 3)
+                   + 2 * pbgq(-x, k) * Psi(x, k) - 4 * rbgq(x, k) * (L(x, k) + L(x, -k))
+                   + 8 * ((1 - 3 * sq(k)) / (cb(k) * x) - 2 * k * x / _d2) * (_phik + Om(x, k))
+                   - 4 * (18 - 89 * sq(k) - (18 - 62 * sq(k)) * x - (82 - 109 * sq(k)) * sq(k * x)) / (9 * sq(k) * x * _d2)
+                   + evenk([&] (double const& X, double const& K)
+        {
+          return -2 * rgq(X, K) * La(X, K)
+                 - 4 * (1 + K) * (1 - K + (1 + 2 * sq(K)) * K * X) / (cb(K) * X * d(X, -K)) * La(X, K)
+                 + (2 * sq(1 + K) / (K * d(X, -K)) + 4 / _d2) * sq(La(X, K));
+        }, x, k)) +
+        CF * TR * nf * (pbgq(x, k) * (8. / 3 * (L(x, k) + L(x, -k)) - 80. / 9) - 16. / 3 * rbgq(x, k));
+      }
+
+      double P2gq(double const& x, double const& k, int const& nf) const
+      {
+        return sq(CF) * (12 * (1 - k) * (1 + 2 * k) / (k * _d2)
+                         + oddk([&] (double const&, double const& K)
+        {
+          return 2 * (1 + K) / (K * _d2) * (2 * (1 - K) * la(K) + (1 + K) * sq(la(K)));
+        }, x, k)
+        + evenx([&] (double const& X, double const& K)
+        {
+          return pbgq(X, K) * (2 * sq(L(X, -K)) - 6 * L(X, -K)) - 4 * rbgq(X, K) * L(X, -K)
+                 - 2 * rgq(X, -K) * La(X, -K)
+                 + sq(1 - K) / K * (3 * La(X, -K) / d(X, K) - sq(La(X, -K)) / d(X, -K));
+        }, x, k)) +
+        CF * CA * (-8 * ((1 - 3 * sq(k)) / (cb(k) * x) - 2 * k * x / _d2) * Om(x, k)
+                   - 8 * (1 - k) * (9 + 41 * k + 10 * sq(k)) / (9 * sq(k) * _d2)
+                   + 4 / (k * _d2) * (Pi2 / 3 * (1 - k + sq(k)) + 2 * (1 + sq(k)) * la(k) * la(-k))
+                   + oddk([&] (double const&, double const& K)
+        {
+          return 2 * (1 + K) / (K * _d2) * ((24 - 29 * K + 19 * sq(K)) / (3 * K) * la(K) - 4 * (1 + K) * sq(la(K)));
+        }, x, k)
+        + evenx([&] (double const& X, double const& K)
+        {
+          return -pbgq(X, K) * (2 * Theta(X, K) + 2 * L(X, -K) * La(X, -K) + sq(La(X, -K)) + 2 * sq(L(X, -K))
+                                - 22. / 3 * L(X, -K))
+                 + 4 * rbgq(X, K) * L(X, -K) + 2 * rgq(X, -K) * La(X, -K)
+                 - 4 * (1 - K) * (1 + K - (1 + 2 * sq(K)) * K * X) / (cb(K) * X * d(X, K)) * La(X, -K)
+                 + (2 * sq(1 - K) / (K * d(X, K)) - 4 / _d2) * sq(La(X, -K));
+        }, x, k)) +
+        CF * TR * nf * (32 * (1 - k) * (4 - k) / (9 * k * _d2)
+                        + oddk([&] (double const&, double const& K)
+        {
+          return 8 * sq(1 + K) / (3 * K * _d2) * la(K);
+        }, x, k)
+        - 8. / 3 * evenx([&] (double const& X, double const& K)
+        {
+          return pbgq(X, K) * L(X, -K);
+        }, x, k));
+      }
+
+      double P1qg(double const& x, double const& k) const
+      {
+        return TR * CF * (pbqg(x, k) * (4 * Chi(x, k) + 4 * La(x, k) * La(x, -k) + 2 * (sq(L(x, k)) + sq(L(x, -k))) - 4 * Pi2 / 3)
+                          - 4 * rbqg(x, k) * (L(x, k) + L(x, -k))
+                          + 2 * (13 - 28 * x + 20 * sq(x) - 5 * sq(k * x)) / sq(_d2)
+                          + evenk([&] (double const& X, double const& K)
+        {
+          return (1 + K) * (1 - 2 * K * X + 8 * K * sq(X) - 3 * sq(K * X)) / (K * sq(_d2)) * La(X, K)
+                 + (1 - K) / (K * sq(d(X, -K))) * sq(La(X, K));
+        }, x, k)) +
+        TR * CA * (-2 * pbqg(x, k) * (La(x, k) * La(x, -k) + sq(L(x, k)) + sq(L(x, -k)) - Pi2 / 3) + 2 * pbqg(-x, k) * Psi(x, k)
+                   + 4 * rbqg(x, k) * (L(x, k) + L(x, -k))
+                   - 8 * (1 - sq(k) - (3 - sq(k)) * sq(k * x)) / (cb(k) * x * sq(_d2)) * (_phik + Om(x, k))
+                   + 4 * (4 - (4 + sq(k)) * x + 4 * sq(k * x) - (2 + sq(k)) * sq(k) * cb(x)) / (sq(k) * x * sq(_d2))
+                   + evenk([&] (double const& X, double const& K)
+        {
+          return -2 * pqg(X, K) * La(X, K)
+                 + 4 * (1 + K) * (2 + 3 * (1 - K) * K * X) / (sq(K) * d(X, -K) * _d2) * La(X, K)
+                 - (2 * (1 + K) / (K * sq(d(X, -K))) + 4 * X / sq(_d2)) * sq(La(X, K));
+        }, x, k));
+      }
+
+      double P2qg(double const& x, double const& k) const
+      {
+        return TR * CF * (2 * (1 - k) / (k * sq(_d2)) * (13 - 20 * k * sq(x) - 5 * sq(k * x) - 2 * Pi2 / 3 * (1 - 2 * k * sq(x) - sq(k * x)))
+                          - 8 * (1 + sq(k * x)) / (k * sq(_d2)) * la(k) * la(-k)
+                          + oddk([&] (double const& X, double const& K)
+        {
+          return 2 * (1 + K) / (K * sq(_d2)) * ((1 + sq(K * X)) * sq(la(K))
+                                                - (1 + 8 * K * sq(X) - 3 * sq(K * X)) * la(K));
+        }, x, k)
+        + evenx([&] (double const& X, double const& K)
+        {
+          return -2 * pbqg(X, K) * (2 * L(X, -K) * La(X, -K) + sq(L(X, -K)) + sq(La(X, -K)))
+                 + 4 * rbqg(X, K) * L(X, -K)
+                 + (1 - K) * (1 + 2 * K * X - 8 * K * sq(X) - 3 * sq(K * X)) / (K * sq(_d2)) * La(X, -K)
+                 + (1 + K) / (K * sq(d(X, K))) * sq(La(X, -K));
+        }, x, k)) +
+        TR * CA * (8 * (1 - sq(k) - (3 - sq(k)) * sq(k * x)) / (cb(k) * x * sq(_d2)) * Om(x, k)
+                   - 2 * Pi2 * (1 + 2 * sq(x) - sq(k * x)) / (3 * sq(_d2))
+                   + 4 * (1 - k) * (4 - k + (2 - k) * sq(k * x)) / (sq(k) * sq(_d2))
+                   + oddk([&] (double const& X, double const& K)
+        {
+          return 4 * (1 + K) / (K * sq(_d2)) * ((1 + sq(K * X)) * sq(la(K))
+                                                - (4 - K + (4 - 5 * K) * sq(K * X)) / K * la(K));
+        }, x, k)
+        + evenx([&] (double const& X, double const& K)
+        {
+          return pbqg(X, K) * (-2 * Theta(X, K) + 2 * L(X, -K) * La(X, -K) + sq(La(X, -K)) + 2 * sq(L(X, -K)))
+                 - 4 * rbqg(X, K) * L(X, -K) + 2 * pqg(X, -K) * La(X, -K)
+                 - 4 * (1 - K) * (2 - 3 * (1 + K) * K * X) / (sq(K) * d(X, K) * _d2) * La(X, -K)
+                 - (2 * (1 - K) / (K * sq(d(X, K))) - 4 * X / sq(_d2)) * sq(La(X, -K));
+        }, x, k));
+      }
+
+      double P1gg(double const& x, double const& k, int const& nf) const
+      {
+        return sq(CA) * (pbgg(x, k) * (4 * Chi(x, k) + 2 * La(x, k) * La(x, -k) + 134. / 9 - 2 * Pi2 / 3) + 2 * pbgg(-x, k) * Psi(x, k)
+                         + 8 * (1 - 3 * sq(k) - (3 - sq(k)) * sq(k * x)) / (cb(k) * x * sq(_d2)) * (_phik + Om(x, k))
+                         - 4 * (1 - x) * (18 - 13 * sq(k) - 37 * sq(k) * x - (85 - 87 * sq(k)) * sq(k * x)) / (9 * sq(k) * x * sq(_d2))
+                         + evenk([&] (double const& X, double const& K)
+        {
+          return -(1 + K) * (12 * (1 - K) + (12 - 17 * K + 19 * sq(K)) * K * X + (24 - 53 * K - 5 * sq(K)) * sq(K * X)) /
+                 (3 * cb(K) * X * d(X, -K) * _d2) * La(X, K)
+                 + (4 * sq(1 + K) / (K * sq(d(X, -K)))
+                    - 2 * (1 + sq(K)) * (1 + sq(K * X)) / (K * sq(_d2))) * sq(La(X, K));
+        }, x, k)) +
+        CA * TR * nf * (-40. / 9 * pbgg(x, k) - 8 * (1 - x) * (13 + x + 13 * sq(x) - 15 * sq(k * x)) / (9 * x * sq(_d2))
+                        - evenk([&] (double const& X, double const& K)
+        {
+          return 4 * sq(1 + K) / (3 * K * sq(d(X, -K))) * La(X, K);
+        }, x, k)) +
+        CF * TR * nf * (16 * (1 - x) * (1 - 8 * x - 5 * sq(x)) / (3 * x * sq(_d2))
+                        - evenk([&] (double const& X, double const& K)
+        {
+          return 8 * (1 + K) * (1 + (2 + K) * K * X) / (K * d(X, -K) * _d2) * La(X, K)
+                 + 2 * sq(1 + K) / (K * sq(d(X, -K))) * sq(La(X, K));
+        }, x, k));
+      }
+
+      double P2gg(double const& x, double const& k, int const& nf) const
+      {
+        return sq(CA) * (-8 * (1 - 3 * sq(k) - (3 - sq(k)) * sq(k * x)) / (cb(k) * x * sq(_d2)) * Om(x, k)
+                         + 4 * (1 + sq(k)) * (1 + sq(k * x)) / (k * sq(_d2)) * (Pi2 / 3 + 2 * la(k) * la(-k))
+                         - 4 * (18 + 5 * k + 24 * sq(k) + 20 * cb(k) - (85 - 92 * k - 87 * sq(k) + 27 * cb(k)) * sq(k * x)) / (9 * sq(k) * sq(_d2))
+                         + oddk([&] (double const& X, double const& K)
+        {
+          return 2 * (1 + K) * (24 - 29 * K + 19 * sq(K) + (24 - 53 * K - 5 * sq(K)) * sq(K * X)) / (3 * sq(K) * sq(_d2)) * la(K)
+                 - 8 * sq(1 + K) * (1 + sq(K * X)) / (K * sq(_d2)) * sq(la(K));
+        }, x, k)
+        + evenx([&] (double const& X, double const& K)
+        {
+          return -pbgg(X, K) * (2 * Theta(X, K) + 2 * L(X, -K) * La(X, -K) + sq(La(X, -K)) + 67. / 9 - Pi2 / 3)
+                 - (1 - K) * (12 * (1 + K) - (12 + 17 * K + 19 * sq(K)) * K * X + (24 + 53 * K - 5 * sq(K)) * sq(K * X)) /
+                 (3 * cb(K) * X * d(X, K) * _d2) * La(X, -K)
+                 + (4 * sq(1 - K) / (K * sq(d(X, K)))
+                    - 2 * (1 + sq(K)) * (1 + sq(K * X)) / (K * sq(_d2))) * sq(La(X, -K));
+        }, x, k)) +
+        CA * TR * nf * (8 * (8 - 12 * k + 14 * sq(k) - (13 - 14 * k - 15 * sq(k) + 6 * cb(k)) * k * sq(x)) / (9 * k * sq(_d2))
+                        + oddk([&] (double const& X, double const& K)
+        {
+          return 8 * sq(1 + K) * (1 + sq(K * X)) / (3 * K * sq(_d2)) * la(K);
+        }, x, k)
+        + evenx([&] (double const& X, double const& K)
+        {
+          return 20. / 9 * pbgg(X, K) - 4 * sq(1 - K) / (3 * K * sq(d(X, K))) * La(X, -K);
+        }, x, k)) +
+        CF * TR * nf * (-16 * (1 - k) * (6 - 3 * k + (5 + 2 * k + 2 * sq(k)) * k * sq(x)) / (3 * k * sq(_d2))
+                        + oddk([&] (double const& X, double const& K)
+        {
+          return 16 * (1 + K) * (1 + (2 + K) * sq(K * X)) / (K * sq(_d2)) * la(K)
+                 + 4 * sq(1 + K) * (1 + sq(K * X)) / (K * sq(_d2)) * sq(la(K));
+        }, x, k)
+        - evenx([&] (double const& X, double const& K)
+        {
+          return 8 * (1 - K) * (1 - (2 - K) * K * X) / (K * d(X, K) * _d2) * La(X, -K)
+                 + 2 * sq(1 - K) / (K * sq(d(X, K))) * sq(La(X, -K));
+        }, x, k));
+      }
+    };
+
+    // The kernels are analytic in y at kappa y = 1 for kappa > 1, but
+    // the closed forms have poles there that only cancel in the
+    // sum. Close to that point the value is obtained by interpolating
+    // through four points on each side, where the closed forms are
+    // accurate (relative interpolation error below 1e-9).
+    double AcrossKappaYOne(double (TwoLoopKernels::*kernel)(int const&) const, double const& y, double const& kappa, int const& nf)
+    {
+      const double h = 2e-2 * std::min(1., kappa - 1);
+      const double t = ( kappa * y - 1 ) / h;
+      if (kappa < 1 || std::abs(t) > 1)
+        return (TwoLoopKernels{y, kappa}.*kernel)(nf);
+      const std::vector<double> nodes{-4, -3, -2, -1, 1, 2, 3, 4};
+      double res = 0;
+      for (double const& ti : nodes)
+        {
+          double w = 1;
+          for (double const& tj : nodes)
+            if (tj != ti)
+              w *= ( t - tj ) / ( ti - tj );
+          res += w * (TwoLoopKernels{( 1 + ti * h ) / kappa, kappa}.*kernel)(nf);
+        }
+      return res;
+    }
+  }
+
+  namespace
+  {
+    // Series in xi of the non-singlet kernel, summed over colour
+    // factors, for xi << |x|: it avoids the 1/xi cancellations of the
+    // closed forms. x > 0 is q -> q and x < 0 minus q -> qbar.
+    double Pgpd1qq_small(double const& x, double const& xi, int const& nf)
     {
       const double x2  = x * x;
       const double x3  = x2 * x;
       const double x4  = x2 * x2;
       const double xi2 = xi * xi;
-      const double xi3 = xi * xi2;
-      const double ln2 = log(2.);
-      if (xi < 1)
+      if (x > 0)
         {
-          if (x >= 1 || x <= -1)
-            return 0;
-          // small xi (and xi << |x|): series in xi, avoids the 1/xi
-          // cancellations of the closed forms
-          const bool ser = ( xi < 1e-4 && xi < 1e-3 * std::abs(x) );
-          if (x > xi && ser)
-            {
-              const double s1 = log(1 - x);
-              const double s2 = log(x);
-              return CF * CF * ( (20*((-1 + x) * (-1 + x)) - 2*(s2 * s2)*(-1 + x2) + 4*s2*(3 + 2*x - 2*x2 + 2*s1*(1 + x2)))/(-1 + x) + (2*(-10 + 64*x - 117*x2 - 9*(s2 * s2)*(-1 + x2)*x2 + 18*s1*(-1 + x2)*(1 + x2 + 2*s2*x2) - 44*x3 + s2*(-3 + 12*x + 72*x2 - 45*x4) + 107*x4)*xi2)/(9.*(-1 + x)*x2) )
-                     + CF * CA * ( -0.1111111111111111*(374 - 480*x + 374*x2 - 6*Pi2*(1 + x2) + 18*(s2 * s2)*(1 + x2) + 6*s2*(17 + 5*x2))/(-1 + x) + ((-15 + 105*x + (-65 + 6*Pi2)*x2 - 18*(s2 * s2)*(1 + x)*x2 + (-425 + 6*Pi2)*x3 - 6*s2*(1 - 3*x + 2*x2 + 6*x3))*xi2)/(9.*x2) )
-                     + CF * TR * nf * ( (88 - 96*x + 88*x2 + 24*s2*(1 + x2))/(9.*(-1 + x)) + (4*(1 - 3*x + 7*x2 + 6*s2*(1 + x)*x2 + 27*x3)*xi2)/(9.*x2) );
-            }
-          else if (x > xi)
-            {
-              const double l1 = log(1 - x);
-              const double l2 = log(1 - xi);
-              const double l3 = log(x - xi);
-              const double l4 = log(1 + xi);
-              const double l5 = log(x + xi);
-              const double d1 = dilog((2*xi)/(1 + xi));
-              const double d2 = dilog((2*xi)/(x + xi));
-              return CF * CF * ( (4*(-1 + x))/((-1 + xi)*(1 + xi)) - (2*l4*l5*(x - xi))/(xi*(1 + xi)) - (2*l2*l3*(x + xi))/((-1 + xi)*xi) - (4*l2*l4*(-1 + x - 2*xi)*(x + xi))/((-1 + x)*xi*(1 + xi)) + (4*l2*l5*(-1 + x - 2*xi)*(x + xi))/((-1 + x)*xi*(1 + xi)) + (4*l3*l4*(x - xi)*(-1 + x + 2*xi))/((-1 + x)*(-1 + xi)*xi) - (4*l3*l5*(x - xi)*(-1 + x + 2*xi))/((-1 + x)*(-1 + xi)*xi) - ((l2 * l2)*(-x + x2 - 3*xi - x*xi - 4*xi2))/((-1 + x)*xi*(1 + xi)) + ((l5 * l5)*(-3*x + 3*x2 + xi + 3*x*xi - 4*xi2))/((-1 + x)*(-1 + xi)*xi) + (2*l4*(x + xi)*(2 - 2*x + 2*xi + x*xi - 3*xi2))/((-1 + x)*(-1 + xi)*xi*(1 + xi)) - (2*l5*(x + xi)*(2 - 2*x + 2*xi + x*xi - 3*xi2))/((-1 + x)*(-1 + xi)*xi*(1 + xi)) + (4*l1*l2*(1 + x2 - 2*xi2))/((-1 + x)*(-1 + xi)*(1 + xi)) - (4*l1*l3*(1 + x2 - 2*xi2))/((-1 + x)*(-1 + xi)*(1 + xi)) + (4*l1*l4*(1 + x2 - 2*xi2))/((-1 + x)*(-1 + xi)*(1 + xi)) - (4*l1*l5*(1 + x2 - 2*xi2))/((-1 + x)*(-1 + xi)*(1 + xi)) - (8*d1*(x + xi2))/((-1 + xi)*xi*(1 + xi)) + (8*d2*(x + xi2))/((-1 + xi)*xi*(1 + xi)) + (2*l2*(x - xi)*(-2 + 2*x + 2*xi + x*xi + 3*xi2))/((-1 + x)*(-1 + xi)*xi*(1 + xi)) - (2*l3*(x - xi)*(-2 + 2*x + 2*xi + x*xi + 3*xi2))/((-1 + x)*(-1 + xi)*xi*(1 + xi)) + ((l3 * l3)*(x - xi)*(-1 + x + xi + 3*x*xi + 4*xi2))/((-1 + x)*(-1 + xi)*xi*(1 + xi)) - ((l4 * l4)*(-5*x + 5*x2 + 3*xi + x2*xi - 5*xi2 + 5*x*xi2 - 4*xi3))/((-1 + x)*(-1 + xi)*xi*(1 + xi)) )
-                     + CF * CA * ( (-11*l4*(-1 + x - 2*xi)*(x + xi))/(3.*(-1 + x)*xi*(1 + xi)) + (2*l2*l4*(-1 + x - 2*xi)*(x + xi))/((-1 + x)*xi*(1 + xi)) + (11*l5*(-1 + x - 2*xi)*(x + xi))/(3.*(-1 + x)*xi*(1 + xi)) - (2*l2*l5*(-1 + x - 2*xi)*(x + xi))/((-1 + x)*xi*(1 + xi)) - (11*l2*(x - xi)*(-1 + x + 2*xi))/(3.*(-1 + x)*(-1 + xi)*xi) + (11*l3*(x - xi)*(-1 + x + 2*xi))/(3.*(-1 + x)*(-1 + xi)*xi) - (2*l3*l4*(x - xi)*(-1 + x + 2*xi))/((-1 + x)*(-1 + xi)*xi) + (2*l3*l5*(x - xi)*(-1 + x + 2*xi))/((-1 + x)*(-1 + xi)*xi) + (4*(59 - 51*x + 59*x2 - 67*xi2))/(9.*(-1 + x)*(-1 + xi)*(1 + xi)) - (2*Pi2*(1 + x2 - 2*xi2))/(3.*(-1 + x)*(-1 + xi)*(1 + xi)) + (4*d1*(x + xi2))/((-1 + xi)*xi*(1 + xi)) - (4*d2*(x + xi2))/((-1 + xi)*xi*(1 + xi)) + (2*(l4 * l4)*(x + xi2))/((-1 + xi)*xi*(1 + xi)) - (2*(l5 * l5)*(x + xi2))/((-1 + xi)*xi*(1 + xi)) )
-                     + CF * TR * nf * ( (4*l4*(-1 + x - 2*xi)*(x + xi))/(3.*(-1 + x)*xi*(1 + xi)) - (4*l5*(-1 + x - 2*xi)*(x + xi))/(3.*(-1 + x)*xi*(1 + xi)) + (4*l2*(x - xi)*(-1 + x + 2*xi))/(3.*(-1 + x)*(-1 + xi)*xi) - (4*l3*(x - xi)*(-1 + x + 2*xi))/(3.*(-1 + x)*(-1 + xi)*xi) - (16*(4 - 3*x + 4*x2 - 5*xi2))/(9.*(-1 + x)*(-1 + xi)*(1 + xi)) );
-            }
-          else if (x > -xi)
-            {
-              const double l1 = log(1 - x);
-              const double l2 = log(xi);
-              const double l3 = log(1 + xi);
-              const double l4 = log(-x + xi);
-              const double l5 = log(x + xi);
-              const double d1 = dilog((x + xi)/(2.*xi));
-              const double d2 = dilog((x + xi)/(1 + xi));
-              return CF * CF * ( (l4*(x - xi))/(xi*(1 + xi)) + ((l4 * l4)*(x - xi))/(xi*(1 + xi)) - (2*l2*l4*(x + xi))/((-1 + xi)*xi) - (2*l4*ln2*(x + xi))/((-1 + xi)*xi) + (2*(x + xi))/(xi*(1 + xi)) - (3*l5*(-1 + x - 2*xi)*(x + xi))/((-1 + x)*xi*(1 + xi)) + (2*(l5 * l5)*(-1 + x - 2*xi)*(x + xi))/((-1 + x)*xi*(1 + xi)) - (4*Pi2*(-1 + x - 2*xi)*(x + xi))/(3.*(-1 + x)*xi*(1 + xi)) + (4*l3*l4*(x - xi)*(-1 + x + 2*xi))/((-1 + x)*(-1 + xi)*xi) + ((l3 * l3)*(x + xi)*(1 - x + xi + 3*x*xi - 4*xi2))/((-1 + x)*(-1 + xi)*xi*(1 + xi)) + (2*l3*(x + xi)*(2 - 2*x + 2*xi + x*xi - 3*xi2))/((-1 + x)*(-1 + xi)*xi*(1 + xi)) + (8*d2*(1 + x2 - 2*xi2))/((-1 + x)*(-1 + xi)*(1 + xi)) - (4*l1*l3*(1 + x2 - 2*xi2))/((-1 + x)*(-1 + xi)*(1 + xi)) + (4*l1*l5*(1 + x2 - 2*xi2))/((-1 + x)*(-1 + xi)*(1 + xi)) - (4*l4*l5*(1 + x2 - 2*xi2))/((-1 + x)*(-1 + xi)*(1 + xi)) - (8*d1*(x + xi2))/((-1 + xi)*xi*(1 + xi)) + (2*l2*(x + xi2))/((-1 + xi)*xi*(1 + xi)) - (2*(l2 * l2)*(x + xi2))/((-1 + xi)*xi*(1 + xi)) + (2*ln2*(x + xi2))/((-1 + xi)*xi*(1 + xi)) - (4*l2*ln2*(x + xi2))/((-1 + xi)*xi*(1 + xi)) - (2*(ln2 * ln2)*(x + xi2))/((-1 + xi)*xi*(1 + xi)) + (2*l2*l5*(3*x + xi + x*xi + 3*xi2))/((-1 + xi)*xi*(1 + xi)) + (2*l5*ln2*(3*x + xi + x*xi + 3*xi2))/((-1 + xi)*xi*(1 + xi)) - (2*l3*l5*(x - xi)*(-1 + x + xi + 3*x*xi + 4*xi2))/((-1 + x)*(-1 + xi)*xi*(1 + xi)) )
-                     + CF * CA * ( (2*(-59 + 59*x - 67*xi)*(x + xi))/(9.*(-1 + x)*xi*(1 + xi)) - (11*l3*(-1 + x - 2*xi)*(x + xi))/(3.*(-1 + x)*xi*(1 + xi)) + (11*l5*(-1 + x - 2*xi)*(x + xi))/(3.*(-1 + x)*xi*(1 + xi)) + (Pi2*(-1 + x - 2*xi)*(x + xi))/(3.*(-1 + x)*xi*(1 + xi)) - (2*l3*l4*(x - xi)*(-1 + x + 2*xi))/((-1 + x)*(-1 + xi)*xi) + (2*l3*l5*(x - xi)*(-1 + x + 2*xi))/((-1 + x)*(-1 + xi)*xi) + (2*l4*l5*(x - xi)*(-1 + x + 2*xi))/((-1 + x)*(-1 + xi)*xi) - (4*d2*(1 + x2 - 2*xi2))/((-1 + x)*(-1 + xi)*(1 + xi)) + (4*l1*l3*(1 + x2 - 2*xi2))/((-1 + x)*(-1 + xi)*(1 + xi)) - (2*(l3 * l3)*(1 + x2 - 2*xi2))/((-1 + x)*(-1 + xi)*(1 + xi)) - (4*l1*l5*(1 + x2 - 2*xi2))/((-1 + x)*(-1 + xi)*(1 + xi)) + (4*d1*(x + xi2))/((-1 + xi)*xi*(1 + xi)) + (2*(l2 * l2)*(x + xi2))/((-1 + xi)*xi*(1 + xi)) - (4*l2*l5*(x + xi2))/((-1 + xi)*xi*(1 + xi)) + (4*l2*ln2*(x + xi2))/((-1 + xi)*xi*(1 + xi)) - (4*l5*ln2*(x + xi2))/((-1 + xi)*xi*(1 + xi)) + (2*(ln2 * ln2)*(x + xi2))/((-1 + xi)*xi*(1 + xi)) )
-                     + CF * TR * nf * ( (-8*(-4 + 4*x - 5*xi)*(x + xi))/(9.*(-1 + x)*xi*(1 + xi)) + (4*l3*(-1 + x - 2*xi)*(x + xi))/(3.*(-1 + x)*xi*(1 + xi)) - (4*l5*(-1 + x - 2*xi)*(x + xi))/(3.*(-1 + x)*xi*(1 + xi)) );
-            }
-          else if (ser)
-            {
-              const double s1 = log(1 - x);
-              const double s2 = log(-x);
-              const double s3 = log(x/(-1 + x));
-              const double s4 = dilog(1/(1 - x));
-              const double s5 = dilog(x/(-1 + x));
-              return CF * CF * ( (4*(4 + 2*s2 - 2*s1*s2 + (s2 * s2) - 4*s2*x - 4*x2 + 2*s2*x2 - 2*s1*s2*x2 + (s2 * s2)*x2 - 2*s4*(1 + x2) + 2*s5*(1 + x2)))/(-1 + x) - (4*(2 + 3*s2 - 38*x - 12*s2*x - 36*x2 + 9*s1*x2 + 27*s2*x2 - 18*s1*s2*x2 + 9*(s2 * s2)*x2 + 9*s3*x2 + 18*s4*(-1 + x2)*x2 - 18*s5*(-1 + x2)*x2 + 38*x3 + 24*s2*x3 + 34*x4 + 9*s1*x4 - 24*s2*x4 + 18*s1*s2*x4 - 9*(s2 * s2)*x4 + 9*s3*x4)*xi2)/(9.*(-1 + x)*x2) )
-                     + CF * CA * ( (-2*(4 + 2*s2 - 2*s1*s2 + (s2 * s2) - 4*s2*x - 4*x2 + 2*s2*x2 - 2*s1*s2*x2 + (s2 * s2)*x2 - 2*s4*(1 + x2) + 2*s5*(1 + x2)))/(-1 + x) + (2*(2 + 3*s2 - 38*x - 12*s2*x - 36*x2 + 9*s1*x2 + 27*s2*x2 - 18*s1*s2*x2 + 9*(s2 * s2)*x2 + 9*s3*x2 + 18*s4*(-1 + x2)*x2 - 18*s5*(-1 + x2)*x2 + 38*x3 + 24*s2*x3 + 34*x4 + 9*s1*x4 - 24*s2*x4 + 18*s1*s2*x4 - 9*(s2 * s2)*x4 + 9*s3*x4)*xi2)/(9.*(-1 + x)*x2) )
-                     + CF * TR * nf * ( 0 );
-            }
-          else
-            {
-              const double l1 = log(1 - x);
-              const double l2 = log(1 - xi);
-              const double l3 = log(-x - xi);
-              const double l4 = log(1 + xi);
-              const double l5 = log(-x + xi);
-              const double d1 = dilog((-1 + xi)/(-1 + x));
-              const double d2 = dilog((2*xi)/(1 + xi));
-              const double d3 = dilog((2*xi)/(-x + xi));
-              const double d4 = dilog((x + xi)/(-1 + x));
-              return CF * CF * ( (4*l2*l4*(-1 + x - 2*xi)*(x + xi))/((-1 + x)*xi*(1 + xi)) - (4*l3*l5*(-1 + x - 2*xi)*(x + xi))/((-1 + x)*xi*(1 + xi)) - (4*l3*l4*(x - xi)*(-1 + x + 2*xi))/((-1 + x)*(-1 + xi)*xi) + (4*l2*l5*(x - xi)*(-1 + x + 2*xi))/((-1 + x)*(-1 + xi)*xi) + (8*d1*(1 + x2 - 2*xi2))/((-1 + x)*(-1 + xi)*(1 + xi)) - (8*d4*(1 + x2 - 2*xi2))/((-1 + x)*(-1 + xi)*(1 + xi)) - (8*l1*l2*(1 + x2 - 2*xi2))/((-1 + x)*(-1 + xi)*(1 + xi)) + (8*l1*l3*(1 + x2 - 2*xi2))/((-1 + x)*(-1 + xi)*(1 + xi)) + (8*d2*(x + xi2))/((-1 + xi)*xi*(1 + xi)) - (8*d3*(x + xi2))/((-1 + xi)*xi*(1 + xi)) + (4*(l4 * l4)*(x + xi2))/((-1 + xi)*xi*(1 + xi)) - (4*(l5 * l5)*(x + xi2))/((-1 + xi)*xi*(1 + xi)) )
-                     + CF * CA * ( (-2*l2*l4*(-1 + x - 2*xi)*(x + xi))/((-1 + x)*xi*(1 + xi)) + (2*l3*l5*(-1 + x - 2*xi)*(x + xi))/((-1 + x)*xi*(1 + xi)) + (2*l3*l4*(x - xi)*(-1 + x + 2*xi))/((-1 + x)*(-1 + xi)*xi) - (2*l2*l5*(x - xi)*(-1 + x + 2*xi))/((-1 + x)*(-1 + xi)*xi) - (4*d1*(1 + x2 - 2*xi2))/((-1 + x)*(-1 + xi)*(1 + xi)) + (4*d4*(1 + x2 - 2*xi2))/((-1 + x)*(-1 + xi)*(1 + xi)) + (4*l1*l2*(1 + x2 - 2*xi2))/((-1 + x)*(-1 + xi)*(1 + xi)) - (4*l1*l3*(1 + x2 - 2*xi2))/((-1 + x)*(-1 + xi)*(1 + xi)) - (4*d2*(x + xi2))/((-1 + xi)*xi*(1 + xi)) + (4*d3*(x + xi2))/((-1 + xi)*xi*(1 + xi)) - (2*(l4 * l4)*(x + xi2))/((-1 + xi)*xi*(1 + xi)) + (2*(l5 * l5)*(x + xi2))/((-1 + xi)*xi*(1 + xi)) )
-                     + CF * TR * nf * ( 0 );
-            }
+          const double s1 = log(1 - x);
+          const double s2 = log(x);
+          return CF * CF * ( (20*((-1 + x) * (-1 + x)) - 2*(s2 * s2)*(-1 + x2) + 4*s2*(3 + 2*x - 2*x2 + 2*s1*(1 + x2)))/(-1 + x) + (2*(-10 + 64*x - 117*x2 - 9*(s2 * s2)*(-1 + x2)*x2 + 18*s1*(-1 + x2)*(1 + x2 + 2*s2*x2) - 44*x3 + s2*(-3 + 12*x + 72*x2 - 45*x4) + 107*x4)*xi2)/(9.*(-1 + x)*x2) )
+                 + CF * CA * ( -0.1111111111111111*(374 - 480*x + 374*x2 - 6*Pi2*(1 + x2) + 18*(s2 * s2)*(1 + x2) + 6*s2*(17 + 5*x2))/(-1 + x) + ((-15 + 105*x + (-65 + 6*Pi2)*x2 - 18*(s2 * s2)*(1 + x)*x2 + (-425 + 6*Pi2)*x3 - 6*s2*(1 - 3*x + 2*x2 + 6*x3))*xi2)/(9.*x2) )
+                 + CF * TR * nf * ( (88 - 96*x + 88*x2 + 24*s2*(1 + x2))/(9.*(-1 + x)) + (4*(1 - 3*x + 7*x2 + 6*s2*(1 + x)*x2 + 27*x3)*xi2)/(9.*x2) );
         }
       else
         {
-          if (x >= xi || x <= -xi)
-            return 0;
-          if (x > 1)
-            {
-              const double l1 = log(-1 + x);
-              const double l2 = log(-1 + xi);
-              const double l3 = log(xi);
-              const double l4 = log(1 + xi);
-              const double l5 = log(-x + xi);
-              const double l6 = log(x + xi);
-              const double d1 = dilog((-1 + xi)/(2.*xi));
-              const double d2 = dilog((1 + xi)/(x + xi));
-              return CF * CF * ( (-2*(x - xi))/((-1 + xi)*xi) + (2*l3*l6*(x - xi))/(xi*(1 + xi)) + (2*l6*ln2*(x - xi))/(xi*(1 + xi)) + (2*l2*l5*(x + xi))/((-1 + xi)*xi) - (2*l3*l5*(x + xi))/((-1 + xi)*xi) - (l6*(x + xi))/((-1 + xi)*xi) - (2*l5*ln2*(x + xi))/((-1 + xi)*xi) - (4*l2*l6*(-1 + x - 2*xi)*(x + xi))/((-1 + x)*xi*(1 + xi)) + (4*l4*l6*(-1 + x - 2*xi)*(x + xi))/((-1 + x)*xi*(1 + xi)) + (4*l2*l4*(x - xi)*(-1 + x + 2*xi))/((-1 + x)*(-1 + xi)*xi) + (3*l5*(x - xi)*(-1 + x + 2*xi))/((-1 + x)*(-1 + xi)*xi) - (2*(l5 * l5)*(x - xi)*(-1 + x + 2*xi))/((-1 + x)*(-1 + xi)*xi) + ((l2 * l2)*(-x + x2 - 3*xi - x*xi - 4*xi2))/((-1 + x)*xi*(1 + xi)) - (8*d2*(1 + x2 - 2*xi2))/((-1 + x)*(-1 + xi)*(1 + xi)) - (4*l1*l2*(1 + x2 - 2*xi2))/((-1 + x)*(-1 + xi)*(1 + xi)) - (8*l1*l4*(1 + x2 - 2*xi2))/((-1 + x)*(-1 + xi)*(1 + xi)) + (4*l1*l5*(1 + x2 - 2*xi2))/((-1 + x)*(-1 + xi)*(1 + xi)) + (8*l1*l6*(1 + x2 - 2*xi2))/((-1 + x)*(-1 + xi)*(1 + xi)) + (4*Pi2*(1 + x2 - 2*xi2))/(3.*(-1 + x)*(-1 + xi)*(1 + xi)) + (8*d1*(x + xi2))/((-1 + xi)*xi*(1 + xi)) + (2*l3*(x + xi2))/((-1 + xi)*xi*(1 + xi)) - (8*l2*l3*(x + xi2))/((-1 + xi)*xi*(1 + xi)) + (6*(l3 * l3)*(x + xi2))/((-1 + xi)*xi*(1 + xi)) + (4*l5*l6*(x + xi2))/((-1 + xi)*xi*(1 + xi)) + (2*ln2*(x + xi2))/((-1 + xi)*xi*(1 + xi)) - (8*l2*ln2*(x + xi2))/((-1 + xi)*xi*(1 + xi)) + (12*l3*ln2*(x + xi2))/((-1 + xi)*xi*(1 + xi)) + (6*(ln2 * ln2)*(x + xi2))/((-1 + xi)*xi*(1 + xi)) - (2*l2*(x - xi)*(-2 + 2*x + 2*xi + x*xi + 3*xi2))/((-1 + x)*(-1 + xi)*xi*(1 + xi)) - ((l6 * l6)*(-x + x2 + 3*xi + 5*x2*xi - xi2 + x*xi2 - 8*xi3))/((-1 + x)*(-1 + xi)*xi*(1 + xi)) )
-                     + CF * CA * ( (2*l2*l6*(-1 + x - 2*xi)*(x + xi))/((-1 + x)*xi*(1 + xi)) - (2*l4*l6*(-1 + x - 2*xi)*(x + xi))/((-1 + x)*xi*(1 + xi)) - (Pi2*(-1 + x - 2*xi)*(x + xi))/(3.*(-1 + x)*xi*(1 + xi)) + (11*l2*(x - xi)*(-1 + x + 2*xi))/(3.*(-1 + x)*(-1 + xi)*xi) - (2*l2*l4*(x - xi)*(-1 + x + 2*xi))/((-1 + x)*(-1 + xi)*xi) - (11*l5*(x - xi)*(-1 + x + 2*xi))/(3.*(-1 + x)*(-1 + xi)*xi) - (2*(x - xi)*(-59 + 59*x + 67*xi))/(9.*(-1 + x)*(-1 + xi)*xi) + (4*d2*(1 + x2 - 2*xi2))/((-1 + x)*(-1 + xi)*(1 + xi)) + (4*l1*l4*(1 + x2 - 2*xi2))/((-1 + x)*(-1 + xi)*(1 + xi)) - (4*l1*l6*(1 + x2 - 2*xi2))/((-1 + x)*(-1 + xi)*(1 + xi)) + (2*(l6 * l6)*(1 + x2 - 2*xi2))/((-1 + x)*(-1 + xi)*(1 + xi)) - (4*d1*(x + xi2))/((-1 + xi)*xi*(1 + xi)) + (4*l2*l3*(x + xi2))/((-1 + xi)*xi*(1 + xi)) - (2*(l3 * l3)*(x + xi2))/((-1 + xi)*xi*(1 + xi)) + (4*l2*ln2*(x + xi2))/((-1 + xi)*xi*(1 + xi)) - (4*l3*ln2*(x + xi2))/((-1 + xi)*xi*(1 + xi)) - (2*(ln2 * ln2)*(x + xi2))/((-1 + xi)*xi*(1 + xi)) )
-                     + CF * TR * nf * ( (-4*l2*(x - xi)*(-1 + x + 2*xi))/(3.*(-1 + x)*(-1 + xi)*xi) + (4*l5*(x - xi)*(-1 + x + 2*xi))/(3.*(-1 + x)*(-1 + xi)*xi) + (8*(x - xi)*(-4 + 4*x + 5*xi))/(9.*(-1 + x)*(-1 + xi)*xi) );
-            }
-          else if (x > -1)
-            {
-              const double l1 = log(1 - x);
-              const double l2 = log(xi);
-              const double l3 = log(1 + xi);
-              const double l4 = log(-x + xi);
-              const double l5 = log(x + xi);
-              const double d1 = dilog((-1 + x)/(x + xi));
-              const double d2 = dilog((x + xi)/(2.*xi));
-              return CF * CF * ( (l4*(x - xi))/(xi*(1 + xi)) + ((l4 * l4)*(x - xi))/(xi*(1 + xi)) - (2*l2*l4*(x + xi))/((-1 + xi)*xi) - (2*l4*ln2*(x + xi))/((-1 + xi)*xi) + (2*(x + xi))/(xi*(1 + xi)) - (3*l5*(-1 + x - 2*xi)*(x + xi))/((-1 + x)*xi*(1 + xi)) + (4*l3*l4*(x - xi)*(-1 + x + 2*xi))/((-1 + x)*(-1 + xi)*xi) - ((l3 * l3)*(-x + x2 + 3*xi + x*xi - 4*xi2))/((-1 + x)*(-1 + xi)*xi) + (2*l3*(x + xi)*(2 - 2*x + 2*xi + x*xi - 3*xi2))/((-1 + x)*(-1 + xi)*xi*(1 + xi)) + (8*d1*(1 + x2 - 2*xi2))/((-1 + x)*(-1 + xi)*(1 + xi)) + (4*l1*l3*(1 + x2 - 2*xi2))/((-1 + x)*(-1 + xi)*(1 + xi)) - (4*l1*l5*(1 + x2 - 2*xi2))/((-1 + x)*(-1 + xi)*(1 + xi)) - (4*l4*l5*(1 + x2 - 2*xi2))/((-1 + x)*(-1 + xi)*(1 + xi)) - (8*d2*(x + xi2))/((-1 + xi)*xi*(1 + xi)) + (2*l2*(x + xi2))/((-1 + xi)*xi*(1 + xi)) - (2*(l2 * l2)*(x + xi2))/((-1 + xi)*xi*(1 + xi)) + (2*ln2*(x + xi2))/((-1 + xi)*xi*(1 + xi)) - (4*l2*ln2*(x + xi2))/((-1 + xi)*xi*(1 + xi)) - (2*(ln2 * ln2)*(x + xi2))/((-1 + xi)*xi*(1 + xi)) + (4*Pi2*(x + xi2))/(3.*(-1 + xi)*xi*(1 + xi)) + (2*l2*l5*(3*x + xi + x*xi + 3*xi2))/((-1 + xi)*xi*(1 + xi)) + (2*l5*ln2*(3*x + xi + x*xi + 3*xi2))/((-1 + xi)*xi*(1 + xi)) - (2*l3*l5*(x - xi)*(-1 + x + xi + 3*x*xi + 4*xi2))/((-1 + x)*(-1 + xi)*xi*(1 + xi)) + (2*(l5 * l5)*(x - x2 + 3*xi + 3*x2*xi + xi2 - x*xi2 - 6*xi3))/((-1 + x)*(-1 + xi)*xi*(1 + xi)) )
-                     + CF * CA * ( (2*(-59 + 59*x - 67*xi)*(x + xi))/(9.*(-1 + x)*xi*(1 + xi)) - (11*l3*(-1 + x - 2*xi)*(x + xi))/(3.*(-1 + x)*xi*(1 + xi)) + (11*l5*(-1 + x - 2*xi)*(x + xi))/(3.*(-1 + x)*xi*(1 + xi)) - (2*l3*l4*(x - xi)*(-1 + x + 2*xi))/((-1 + x)*(-1 + xi)*xi) + (2*l3*l5*(x - xi)*(-1 + x + 2*xi))/((-1 + x)*(-1 + xi)*xi) + (2*l4*l5*(x - xi)*(-1 + x + 2*xi))/((-1 + x)*(-1 + xi)*xi) - (Pi2*(x - xi)*(-1 + x + 2*xi))/(3.*(-1 + x)*(-1 + xi)*xi) - (4*d1*(1 + x2 - 2*xi2))/((-1 + x)*(-1 + xi)*(1 + xi)) - (2*(l5 * l5)*(1 + x2 - 2*xi2))/((-1 + x)*(-1 + xi)*(1 + xi)) + (4*d2*(x + xi2))/((-1 + xi)*xi*(1 + xi)) + (2*(l2 * l2)*(x + xi2))/((-1 + xi)*xi*(1 + xi)) - (4*l2*l5*(x + xi2))/((-1 + xi)*xi*(1 + xi)) + (4*l2*ln2*(x + xi2))/((-1 + xi)*xi*(1 + xi)) - (4*l5*ln2*(x + xi2))/((-1 + xi)*xi*(1 + xi)) + (2*(ln2 * ln2)*(x + xi2))/((-1 + xi)*xi*(1 + xi)) )
-                     + CF * TR * nf * ( (-8*(-4 + 4*x - 5*xi)*(x + xi))/(9.*(-1 + x)*xi*(1 + xi)) + (4*l3*(-1 + x - 2*xi)*(x + xi))/(3.*(-1 + x)*xi*(1 + xi)) - (4*l5*(-1 + x - 2*xi)*(x + xi))/(3.*(-1 + x)*xi*(1 + xi)) );
-            }
-          else
-            {
-              const double l1 = log(1 - x);
-              const double l2 = log(-1 + xi);
-              const double l3 = log(xi);
-              const double l4 = log(1 + xi);
-              const double l5 = log(-x + xi);
-              const double l6 = log(x + xi);
-              const double d1 = dilog((-1 + xi)/(2.*xi));
-              const double d2 = dilog((-1 + xi)/(-x + xi));
-              return CF * CF * ( (l5*(x - xi))/(xi*(1 + xi)) + (2*l3*l6*(x - xi))/(xi*(1 + xi)) - (2*l4*l6*(x - xi))/(xi*(1 + xi)) + (2*l6*ln2*(x - xi))/(xi*(1 + xi)) - (2*l3*l5*(x + xi))/((-1 + xi)*xi) - (2*l5*ln2*(x + xi))/((-1 + xi)*xi) + (2*(x + xi))/(xi*(1 + xi)) - (3*l6*(-1 + x - 2*xi)*(x + xi))/((-1 + x)*xi*(1 + xi)) + (2*(l6 * l6)*(-1 + x - 2*xi)*(x + xi))/((-1 + x)*xi*(1 + xi)) - (4*Pi2*(-1 + x - 2*xi)*(x + xi))/(3.*(-1 + x)*xi*(1 + xi)) - (4*l2*l4*(x - xi)*(-1 + x + 2*xi))/((-1 + x)*(-1 + xi)*xi) - (4*l2*l5*(x - xi)*(-1 + x + 2*xi))/((-1 + x)*(-1 + xi)*xi) + (4*l4*l5*(x - xi)*(-1 + x + 2*xi))/((-1 + x)*(-1 + xi)*xi) - ((l4 * l4)*(-x + x2 + 3*xi + x*xi - 4*xi2))/((-1 + x)*(-1 + xi)*xi) + (2*l4*(x + xi)*(2 - 2*x + 2*xi + x*xi - 3*xi2))/((-1 + x)*(-1 + xi)*xi*(1 + xi)) + (8*d2*(1 + x2 - 2*xi2))/((-1 + x)*(-1 + xi)*(1 + xi)) + (8*l1*l2*(1 + x2 - 2*xi2))/((-1 + x)*(-1 + xi)*(1 + xi)) + (4*l1*l4*(1 + x2 - 2*xi2))/((-1 + x)*(-1 + xi)*(1 + xi)) - (8*l1*l5*(1 + x2 - 2*xi2))/((-1 + x)*(-1 + xi)*(1 + xi)) - (4*l1*l6*(1 + x2 - 2*xi2))/((-1 + x)*(-1 + xi)*(1 + xi)) - (8*d1*(x + xi2))/((-1 + xi)*xi*(1 + xi)) + (2*l3*(x + xi2))/((-1 + xi)*xi*(1 + xi)) + (8*l2*l3*(x + xi2))/((-1 + xi)*xi*(1 + xi)) - (2*(l3 * l3)*(x + xi2))/((-1 + xi)*xi*(1 + xi)) + (4*l5*l6*(x + xi2))/((-1 + xi)*xi*(1 + xi)) + (2*ln2*(x + xi2))/((-1 + xi)*xi*(1 + xi)) + (8*l2*ln2*(x + xi2))/((-1 + xi)*xi*(1 + xi)) - (4*l3*ln2*(x + xi2))/((-1 + xi)*xi*(1 + xi)) - (2*(ln2 * ln2)*(x + xi2))/((-1 + xi)*xi*(1 + xi)) + ((l5 * l5)*(x - x2 + 3*xi + 5*x2*xi + xi2 - x*xi2 - 8*xi3))/((-1 + x)*(-1 + xi)*xi*(1 + xi)) )
-                     + CF * CA * ( (2*(-59 + 59*x - 67*xi)*(x + xi))/(9.*(-1 + x)*xi*(1 + xi)) - (11*l4*(-1 + x - 2*xi)*(x + xi))/(3.*(-1 + x)*xi*(1 + xi)) + (11*l6*(-1 + x - 2*xi)*(x + xi))/(3.*(-1 + x)*xi*(1 + xi)) + (Pi2*(-1 + x - 2*xi)*(x + xi))/(3.*(-1 + x)*xi*(1 + xi)) + (2*l2*l4*(x - xi)*(-1 + x + 2*xi))/((-1 + x)*(-1 + xi)*xi) + (2*l2*l5*(x - xi)*(-1 + x + 2*xi))/((-1 + x)*(-1 + xi)*xi) - (2*l4*l5*(x - xi)*(-1 + x + 2*xi))/((-1 + x)*(-1 + xi)*xi) - (4*d2*(1 + x2 - 2*xi2))/((-1 + x)*(-1 + xi)*(1 + xi)) - (4*l1*l2*(1 + x2 - 2*xi2))/((-1 + x)*(-1 + xi)*(1 + xi)) + (4*l1*l5*(1 + x2 - 2*xi2))/((-1 + x)*(-1 + xi)*(1 + xi)) - (2*(l5 * l5)*(1 + x2 - 2*xi2))/((-1 + x)*(-1 + xi)*(1 + xi)) + (4*d1*(x + xi2))/((-1 + xi)*xi*(1 + xi)) - (4*l2*l3*(x + xi2))/((-1 + xi)*xi*(1 + xi)) + (2*(l3 * l3)*(x + xi2))/((-1 + xi)*xi*(1 + xi)) - (4*l2*ln2*(x + xi2))/((-1 + xi)*xi*(1 + xi)) + (4*l3*ln2*(x + xi2))/((-1 + xi)*xi*(1 + xi)) + (2*(ln2 * ln2)*(x + xi2))/((-1 + xi)*xi*(1 + xi)) )
-                     + CF * TR * nf * ( (-8*(-4 + 4*x - 5*xi)*(x + xi))/(9.*(-1 + x)*xi*(1 + xi)) + (4*l4*(-1 + x - 2*xi)*(x + xi))/(3.*(-1 + x)*xi*(1 + xi)) - (4*l6*(-1 + x - 2*xi)*(x + xi))/(3.*(-1 + x)*xi*(1 + xi)) );
-            }
+          const double s1 = log(1 - x);
+          const double s2 = log(-x);
+          const double s3 = log(x/(-1 + x));
+          const double s4 = dilog(1/(1 - x));
+          const double s5 = dilog(x/(-1 + x));
+          return CF * CF * ( (4*(4 + 2*s2 - 2*s1*s2 + (s2 * s2) - 4*s2*x - 4*x2 + 2*s2*x2 - 2*s1*s2*x2 + (s2 * s2)*x2 - 2*s4*(1 + x2) + 2*s5*(1 + x2)))/(-1 + x) - (4*(2 + 3*s2 - 38*x - 12*s2*x - 36*x2 + 9*s1*x2 + 27*s2*x2 - 18*s1*s2*x2 + 9*(s2 * s2)*x2 + 9*s3*x2 + 18*s4*(-1 + x2)*x2 - 18*s5*(-1 + x2)*x2 + 38*x3 + 24*s2*x3 + 34*x4 + 9*s1*x4 - 24*s2*x4 + 18*s1*s2*x4 - 9*(s2 * s2)*x4 + 9*s3*x4)*xi2)/(9.*(-1 + x)*x2) )
+                 + CF * CA * ( (-2*(4 + 2*s2 - 2*s1*s2 + (s2 * s2) - 4*s2*x - 4*x2 + 2*s2*x2 - 2*s1*s2*x2 + (s2 * s2)*x2 - 2*s4*(1 + x2) + 2*s5*(1 + x2)))/(-1 + x) + (2*(2 + 3*s2 - 38*x - 12*s2*x - 36*x2 + 9*s1*x2 + 27*s2*x2 - 18*s1*s2*x2 + 9*(s2 * s2)*x2 + 9*s3*x2 + 18*s4*(-1 + x2)*x2 - 18*s5*(-1 + x2)*x2 + 38*x3 + 24*s2*x3 + 34*x4 + 9*s1*x4 - 24*s2*x4 + 18*s1*s2*x4 - 9*(s2 * s2)*x4 + 9*s3*x4)*xi2)/(9.*(-1 + x)*x2) )
+                 + CF * TR * nf * ( 0 );
         }
+    }
+
+    // Non-singlet kernels and q -> qbar kernel at y != 1
+    double Pgpd1nsp_ker(double const& y, double const& kappa, int const& nf)
+    {
+      if (kappa < 1 && y >= 1)
+        return 0;
+      if (kappa < 1e-3 && kappa * y < 1e-4)
+        return Pgpd1qq_small(y, kappa * y, nf) - Pgpd1qq_small(- y, kappa * y, nf);
+      return AcrossKappaYOne(&TwoLoopKernels::nsp, y, kappa, nf);
+    }
+    double Pgpd1nsm_ker(double const& y, double const& kappa, int const& nf)
+    {
+      if (kappa < 1 && y >= 1)
+        return 0;
+      if (kappa < 1e-3 && kappa * y < 1e-4)
+        return Pgpd1qq_small(y, kappa * y, nf) + Pgpd1qq_small(- y, kappa * y, nf);
+      return AcrossKappaYOne(&TwoLoopKernels::nsm, y, kappa, nf);
+    }
+    double Pgpd1qqb_ker(double const& y, double const& kappa, int const& nf)
+    {
+      if (kappa < 1 && y >= 1)
+        return 0;
+      if (kappa < 1e-3 && kappa * y < 1e-4)
+        return - Pgpd1qq_small(- y, kappa * y, nf);
+      return AcrossKappaYOne(&TwoLoopKernels::qqb, y, kappa, nf);
     }
   }
 
+
   // BEGIN generated kappa = 1 line functions (LightConeGPDs/singlet/apfelxx/gen_line.wl; do not edit by hand): the two-loop
   // kernels on the line x = xi, P_line(x) = lim_{xi -> x} P(x, xi), 0 < x < 1, colour factor stripped, normalisation as Pgpd1qq
-  // (ns: P(x, x); nsm: P(-x, x)) and as the singlet functions Pgpd1<entry>_<colour> below.
+  // (ns: P(x, x); nsm: P(-x, x)) and as the singlet kernels below.
   namespace
   {
     double Pgpd1ns_CF2_line(double const& x)
@@ -1242,8 +1649,8 @@ namespace apfel
     if (KappaOne(kappa))
       return (y < 1 ? Pgpd1qq_line(y, _nf) - Pgpd1qqm_line(y, _nf) : 0) - Singular(y);
     if (NearOne(y, kappa))
-      return Pgpd1qq_near1(y, kappa, _nf) - Pgpd1qq(- y, kappa * y, _nf);
-    return Pgpd1qq(y, kappa * y, _nf) - Pgpd1qq(- y, kappa * y, _nf) - Singular(y);
+      return Pgpd1qq_near1(y, kappa, _nf) + Pgpd1qqb_ker(y, kappa, _nf);
+    return Pgpd1nsp_ker(y, kappa, _nf) - Singular(y);
   }
   double Pgpd1nsp::Singular(double const& y) const
   {
@@ -1280,8 +1687,8 @@ namespace apfel
     if (KappaOne(kappa))
       return (y < 1 ? Pgpd1qq_line(y, _nf) + Pgpd1qqm_line(y, _nf) : 0) - Singular(y);
     if (NearOne(y, kappa))
-      return Pgpd1qq_near1(y, kappa, _nf) + Pgpd1qq(- y, kappa * y, _nf);
-    return Pgpd1qq(y, kappa * y, _nf) + Pgpd1qq(- y, kappa * y, _nf) - Singular(y);
+      return Pgpd1qq_near1(y, kappa, _nf) - Pgpd1qqb_ker(y, kappa, _nf);
+    return Pgpd1nsm_ker(y, kappa, _nf) - Singular(y);
   }
   double Pgpd1nsm::Singular(double const& y) const
   {
@@ -1308,1584 +1715,203 @@ namespace apfel
 
   //_________________________________________________________________________________
   // Two-loop singlet kernels (pure singlet, quark-gluon, gluon-quark,
-  // gluon-gluon). The functions Pgpd1<entry>_<colour>(x, xi) below
-  // are generated by LightConeGPDs (singlet/apfelxx/gen_cpp.wl) from
-  // the two-loop results and must not be edited by hand:
-  // parton-in-parton kernels (parent momentum fraction 1, skewness xi
-  // > 0) in a_s = alpha_s/(4 pi) units, colour factors stripped,
-  // already antisymmetrised (odd in x), with a small-xi series in the
-  // DGLAP region (xi < 1e-2 and xi < 1e-2 x).  BEGIN generated
-  // two-loop singlet kernels
+  // gluon-gluon). BEGIN generated small-xi series
+  // (LightConeGPDs/singlet/apfelxx/gen_cpp.wl; do not edit by hand):
+  // the kernels in the DGLAP region at fixed x, to xi^4, colour factors
+  // stripped. They avoid the cancellations of the closed forms.
   namespace
   {
-    double Pgpd1ps_CFTF(double const& x, double const& xi)
+    double Pgpd1ps_CFTF_small(double const& x, double const& xi)
     {
-      if (x < 0)
-        return - Pgpd1ps_CFTF(- x, xi);
-      if (x == 0)
-        return 0;
-      if (xi < 1)
-        {
-          if (x >= 1)
-            return 0;
-          if (x > xi && xi < 1e-2 && xi < 1e-2 * x)
-            {
-              // small-xi series (to xi^4) at fixed x
-              const double x2  = x * x;
-              const double x3  = x * x2;
-              const double x4  = x * x3;
-              const double x5  = x * x4;
-              const double xi2 = xi * xi;
-              const double xi4 = xi2 * xi2;
-              const double l1 = log(x);
-              const double l1p2 = l1 * l1;
-              return -8 + 4*l1 - 4*l1p2 - 24.88888888888889*x2 + 10.666666666666666*l1*x2 + 5.555555555555555*xi2 - 2.6666666666666665*l1*xi2 - 4*l1p2*xi2 - (2*xi2)/x2 + (1.3333333333333333*l1*xi2)/x2 - 27.093333333333334*x2*xi2 + 12.8*l1*x2*xi2 + (2.2044444444444444*xi2)/x3 + 6.693333333333333*xi4 - 4.133333333333334*l1*xi4 - 4*l1p2*xi4 + (1.3333333333333333*l1*xi4)/x2 - 27.635374149659864*x2*xi4 + 13.714285714285714*l1*x2*xi4 - (0.13333333333333333*xi4)/x3 - (0.6666666666666666*l1*xi4)/x3 - (0.9333333333333333*xi4)/x4 + (0.4*l1*xi4)/x4 + (1.0753741496598639*xi4)/x5 + 8.88888888888889/x - (4.666666666666667*xi2)/x - (4*l1*xi2)/x - (5.333333333333333*xi4)/x - (4*l1*xi4)/x + 24*x + 20*l1*x - 4*l1p2*x + 26*xi2*x + 18.666666666666668*l1*xi2*x - 4*l1p2*xi2*x + 26.266666666666666*xi4*x + 18.266666666666666*l1*xi4*x - 4*l1p2*xi4*x;
-            }
-          else if (x > xi)
-            {
-              const double ln2 = log(2.);
-              const double x2   = x * x;
-              const double xi2  = xi * xi;
-              const double xi3  = xi * xi2;
-              const double l1   = log(1 - xi);
-              const double l2   = log(x - xi);
-              const double l3   = log(xi);
-              const double l4   = log(1 + xi);
-              const double l5   = log(x + xi);
-              const double d1   = dilog((0.5*(-1 + xi))/xi);
-              const double d2   = dilog((0.5*(1 + xi))/xi);
-              const double d3   = dilog((0.5*(-x + xi))/xi);
-              const double d4   = dilog((0.5*(x + xi))/xi);
-              const double l1p2 = l1 * l1;
-              const double l2p2 = l2 * l2;
-              const double l4p2 = l4 * l4;
-              const double l5p2 = l5 * l5;
-              return l3*((-4*l4*(-x2 + xi2))/xi3 + (4*l5*(-x2 + xi2))/xi3) + ln2*((4*l1*(-x2 + xi2))/xi3 - (4*l2*(-x2 + xi2))/xi3 - (4*l4*(-x2 + xi2))/xi3 + (4*l5*(-x2 + xi2))/xi3) - (4*d1*(-x2 + xi2))/xi3 + (4*d2*(-x2 + xi2))/xi3 + (4*d3*(-x2 + xi2))/xi3 - (4*d4*(-x2 + xi2))/xi3 - (4*(-4*x2 - xi2 + 4*x + xi2*x))/(xi2*(-1 + xi)*(1 + xi)) - (2*l1p2*(x2 - xi2 - xi2*x + x2*xi))/(xi3*(1 + xi)) - (2*l2p2*(x2 - xi2 - xi2*x + x2*xi))/(xi3*(1 + xi)) + (2*l4p2*(-x2 + xi2 + xi2*x + x2*xi))/(xi3*(-1 + xi)) + (2*l5p2*(-x2 + xi2 + xi2*x + x2*xi))/(xi3*(-1 + xi)) - (2*l5*(4*x2 - xi2 + 3*x*xi))/(xi2*(-1 + xi)) + l2*((-4*l3*(-x2 + xi2))/xi3 + (4*l4*(-x2 + xi2))/xi3 + (2*(4*x2 - xi2 - 3*x*xi))/(xi2*(1 + xi))) + l4*((-4*l5*(-x2 + xi2 + xi2*x + x2*xi))/(xi3*(-1 + xi)) - (2*(-4*x2 + xi2 - 3*x*xi))/(xi2*(-1 + xi))) + l1*((4*l3*(-x2 + xi2))/xi3 - (4*l5*(-x2 + xi2))/xi3 + (4*l2*(x2 - xi2 - xi2*x + x2*xi))/(xi3*(1 + xi)) + (2*(-4*x2 + xi2 + 3*x*xi))/(xi2*(1 + xi)));
-            }
-          else
-            {
-              const double ln2 = log(2.);
-              const double p1   = ln2 * ln2;
-              const double x2   = x * x;
-              const double xi2  = xi * xi;
-              const double xi3  = xi * xi2;
-              const double xi4  = xi * xi3;
-              const double l1   = log(xi);
-              const double l2   = log(1 + xi);
-              const double l3   = log(-x + xi);
-              const double l4   = log(x + xi);
-              const double d1   = dilog((0.5*(-x + xi))/xi);
-              const double d2   = dilog((0.5*(x + xi))/xi);
-              const double l1p2 = l1 * l1;
-              const double l2p2 = l2 * l2;
-              const double l3p2 = l3 * l3;
-              const double l4p2 = l4 * l4;
-              return (4*d1*(-x2 + xi2))/xi3 - (4*d2*(-x2 + xi2))/xi3 + (4*l2p2*x)/((-1 + xi)*xi) - (8*l1p2*x)/((-1 + xi)*xi*(1 + xi)) - (8*p1*x)/((-1 + xi)*xi*(1 + xi)) - (2*l3p2*(x2 - xi2 - xi2*x + x2*xi))/(xi3*(1 + xi)) + (2*l4p2*(x2 - xi2 + xi2*x + x2*xi))/(xi3*(1 + xi)) + (2*l3*(4*x2 - xi2 - 3*x*xi))/(xi2*(1 + xi)) - (4*(-4*x + x*xi))/(xi2*(1 + xi)) - (2*l4*(4*x2 - xi2 + 3*x*xi))/(xi2*(1 + xi)) + l1*((-4*l4*(-x2 + xi2 + x2*xi2 - 2*xi3 - xi4 - 2*xi2*x))/(xi3*(-1 + xi)*(1 + xi)) + (4*l3*(-x2 + xi2 + x2*xi2 - 2*xi3 - xi4 + 2*xi2*x))/(xi3*(-1 + xi)*(1 + xi)) - (24*x)/((-1 + xi)*xi*(1 + xi))) + ln2*((-4*l4*(-x2 + xi2 + x2*xi2 - 2*xi3 - xi4 - 2*xi2*x))/(xi3*(-1 + xi)*(1 + xi)) + (4*l3*(-x2 + xi2 + x2*xi2 - 2*xi3 - xi4 + 2*xi2*x))/(xi3*(-1 + xi)*(1 + xi)) - (24*x)/((-1 + xi)*xi*(1 + xi)) - (16*l1*x)/((-1 + xi)*xi*(1 + xi))) + l2*((12*x)/((-1 + xi)*xi) - (4*l3*(x - xi))/((-1 + xi)*xi) - (4*l4*(x + xi))/((-1 + xi)*xi));
-            }
-        }
-      else
-        {
-          if (x >= xi)
-            return 0;
-          if (x < 1)
-            {
-              const double ln2 = log(2.);
-              const double p1 = ln2 * ln2;
-              const double x2 = x * x;
-              const double xi2 = xi * xi;
-              const double xi3 = xi * xi2;
-              const double xi4 = xi * xi3;
-              const double l1 = log(xi);
-              const double l2 = log(1 + xi);
-              const double l3 = log(-x + xi);
-              const double l4 = log(x + xi);
-              const double d1 = dilog((0.5*(-x + xi))/xi);
-              const double d2 = dilog((0.5*(x + xi))/xi);
-              const double l1p2 = l1 * l1;
-              const double l2p2 = l2 * l2;
-              const double l3p2 = l3 * l3;
-              const double l4p2 = l4 * l4;
-              return (4*d1*(-x2 + xi2))/xi3 - (4*d2*(-x2 + xi2))/xi3 + (4*l2p2*x)/((-1 + xi)*xi) - (8*l1p2*x)/((-1 + xi)*xi*(1 + xi)) - (8*p1*x)/((-1 + xi)*xi*(1 + xi)) - (2*l3p2*(x2 - xi2 - xi2*x + x2*xi))/(xi3*(1 + xi)) + (2*l4p2*(x2 - xi2 + xi2*x + x2*xi))/(xi3*(1 + xi)) + (2*l3*(4*x2 - xi2 - 3*x*xi))/(xi2*(1 + xi)) - (4*(-4*x + x*xi))/(xi2*(1 + xi)) - (2*l4*(4*x2 - xi2 + 3*x*xi))/(xi2*(1 + xi)) + l1*((-4*l4*(-x2 + xi2 + x2*xi2 - 2*xi3 - xi4 - 2*xi2*x))/(xi3*(-1 + xi)*(1 + xi)) + (4*l3*(-x2 + xi2 + x2*xi2 - 2*xi3 - xi4 + 2*xi2*x))/(xi3*(-1 + xi)*(1 + xi)) - (24*x)/((-1 + xi)*xi*(1 + xi))) + ln2*((-4*l4*(-x2 + xi2 + x2*xi2 - 2*xi3 - xi4 - 2*xi2*x))/(xi3*(-1 + xi)*(1 + xi)) + (4*l3*(-x2 + xi2 + x2*xi2 - 2*xi3 - xi4 + 2*xi2*x))/(xi3*(-1 + xi)*(1 + xi)) - (24*x)/((-1 + xi)*xi*(1 + xi)) - (16*l1*x)/((-1 + xi)*xi*(1 + xi))) + l2*((12*x)/((-1 + xi)*xi) - (4*l3*(x - xi))/((-1 + xi)*xi) - (4*l4*(x + xi))/((-1 + xi)*xi));
-            }
-          else
-            {
-              const double ln2 = log(2.);
-              const double p1 = ln2 * ln2;
-              const double x2 = x * x;
-              const double xi2 = xi * xi;
-              const double xi3 = xi * xi2;
-              const double l1 = log(-1 + xi);
-              const double l2 = log(xi);
-              const double l3 = log(1 + xi);
-              const double l4 = log(-x + xi);
-              const double l5 = log(x + xi);
-              const double d1 = dilog((0.5*(-1 + xi))/xi);
-              const double d2 = dilog((0.5*(1 + xi))/xi);
-              const double l1p2 = l1 * l1;
-              const double l2p2 = l2 * l2;
-              const double l3p2 = l3 * l3;
-              const double l5p2 = l5 * l5;
-              return (4*d1*(-x2 + xi2))/xi3 - (4*d2*(-x2 + xi2))/xi3 - (4*(x - xi)*(4*x - xi))/(xi2*(-1 + xi)*(1 + xi)) - (8*l2p2*x)/((-1 + xi)*xi*(1 + xi)) - (8*p1*x)/((-1 + xi)*xi*(1 + xi)) - (4*l5p2*(x + xi))/((-1 + xi)*xi*(1 + xi)) - (2*l1p2*(-x2 + xi2 + xi2*x - x2*xi))/(xi3*(1 + xi)) - (2*l3p2*(-x2 + xi2 - xi2*x + x2*xi))/(xi3*(-1 + xi)) + (4*l5*(4*x2 - xi2 + 3*x*xi))/(xi2*(-1 + xi)*(1 + xi)) + l2*((4*l3*(-x2 + xi2))/xi3 - (24*x)/((-1 + xi)*xi*(1 + xi)) + (8*l4*(x - xi))/((-1 + xi)*xi*(1 + xi)) + (8*l5*(x + xi))/((-1 + xi)*xi*(1 + xi))) + ln2*((-4*l1*(-x2 + xi2))/xi3 + (4*l3*(-x2 + xi2))/xi3 - (24*x)/((-1 + xi)*xi*(1 + xi)) - (16*l2*x)/((-1 + xi)*xi*(1 + xi)) + (8*l4*(x - xi))/((-1 + xi)*xi*(1 + xi)) + (8*l5*(x + xi))/((-1 + xi)*xi*(1 + xi))) + l3*((4*l5*(x2 - xi2))/xi3 + (4*l4*(-x2 + xi2 - xi2*x + x2*xi))/(xi3*(-1 + xi)) - (2*(4*x2 - xi2 - 3*x*xi))/(xi2*(-1 + xi))) + l1*((-4*l2*(-x2 + xi2))/xi3 + (4*l5*(-x2 + xi2))/xi3 + (4*l4*(-x2 + xi2 + xi2*x - x2*xi))/(xi3*(1 + xi)) + (2*(4*x2 - xi2 - 3*x*xi))/(xi2*(1 + xi)));
-            }
-        }
+      const double x2  = x * x;
+      const double x3  = x * x2;
+      const double x4  = x * x3;
+      const double x5  = x * x4;
+      const double xi2 = xi * xi;
+      const double xi4 = xi2 * xi2;
+      const double l1 = log(x);
+      const double l1p2 = l1 * l1;
+      return -8 + 4*l1 - 4*l1p2 - 24.88888888888889*x2 + 10.666666666666666*l1*x2 + 5.555555555555555*xi2 - 2.6666666666666665*l1*xi2 - 4*l1p2*xi2 - (2*xi2)/x2 + (1.3333333333333333*l1*xi2)/x2 - 27.093333333333334*x2*xi2 + 12.8*l1*x2*xi2 + (2.2044444444444444*xi2)/x3 + 6.693333333333333*xi4 - 4.133333333333334*l1*xi4 - 4*l1p2*xi4 + (1.3333333333333333*l1*xi4)/x2 - 27.635374149659864*x2*xi4 + 13.714285714285714*l1*x2*xi4 - (0.13333333333333333*xi4)/x3 - (0.6666666666666666*l1*xi4)/x3 - (0.9333333333333333*xi4)/x4 + (0.4*l1*xi4)/x4 + (1.0753741496598639*xi4)/x5 + 8.88888888888889/x - (4.666666666666667*xi2)/x - (4*l1*xi2)/x - (5.333333333333333*xi4)/x - (4*l1*xi4)/x + 24*x + 20*l1*x - 4*l1p2*x + 26*xi2*x + 18.666666666666668*l1*xi2*x - 4*l1p2*xi2*x + 26.266666666666666*xi4*x + 18.266666666666666*l1*xi4*x - 4*l1p2*xi4*x;
     }
 
-    double Pgpd1qg_TFCF(double const& x, double const& xi)
+    double Pgpd1qg_TFCF_small(double const& x, double const& xi)
     {
-      if (x < 0)
-        return - Pgpd1qg_TFCF(- x, xi);
-      if (x == 0)
-        return 0;
-      if (xi < 1)
-        {
-          if (x >= 1)
-            return 0;
-          if (x > xi && xi < 1e-2 && xi < 1e-2 * x)
-            {
-              // small-xi series (to xi^4) at fixed x
-              const double x2 = x * x;
-              const double x3 = x * x2;
-              const double x4 = x * x3;
-              const double xi2 = xi * xi;
-              const double xi4 = xi2 * xi2;
-              const double l1 = log(1 - (-1 + x)/x);
-              const double l2 = log(1 - x);
-              const double l3 = log(x);
-              const double l4 = log(1 - x/(-1 + x));
-              const double d1 = dilog(1 - x);
-              const double d2 = dilog((-1 + x)/x);
-              const double d3 = dilog(x);
-              const double d4 = dilog(x/(-1 + x));
-              const double l2p2 = l2 * l2;
-              const double l3p2 = l3 * l3;
-              return 14.84052746521419 - 4*d1 - 4*d2 - 4*d3 - 4*d4 + 6*l3 - 8*l2*l3 + 2*l2p2 + 13.681054930428381*x2 - 8*d1*x2 - 8*d2*x2 - 8*d3*x2 - 8*d4*x2 - 16*l2*x2 + 16*l3*x2 - 16*l2*l3*x2 + 4*l2p2*x2 + 4*l3p2*x2 + 39.840527465214194*xi2 - 4*d1*xi2 - 4*d2*xi2 - 4*d3*xi2 - 4*d4*xi2 + 4*l1*xi2 + 4*l2*xi2 + 12*l3*xi2 - 8*l2*l3*xi2 - 4*l4*xi2 + 2*l2p2*xi2 - 4*l3p2*xi2 - (0.3333333333333333*xi2)/x2 + (2*l1*xi2)/x2 + (2*l2*xi2)/x2 + (1.3333333333333333*l3*xi2)/x2 - (2*l4*xi2)/x2 + 27.362109860856762*x2*xi2 - 16*d1*x2*xi2 - 16*d2*x2*xi2 - 16*d3*x2*xi2 - 16*d4*x2*xi2 - 32*l2*x2*xi2 + 32*l3*x2*xi2 - 32*l2*l3*x2*xi2 + 8*l2p2*x2*xi2 + 8*l3p2*x2*xi2 + 64.17386079854752*xi4 - 4*d1*xi4 - 4*d2*xi4 - 4*d3*xi4 - 4*d4*xi4 + 8*l1*xi4 + 8*l2*xi4 + 17.666666666666668*l3*xi4 - 8*l2*l3*xi4 - 8*l4*xi4 + 2*l2p2*xi4 - 8*l3p2*xi4 - (4*xi4)/x2 + (4*l1*xi4)/x2 + (4*l2*xi4)/x2 + (6*l3*xi4)/x2 - (4*l4*xi4)/x2 + 120*x2*xi4 - 24*d1*x2*xi4 - 24*d2*x2*xi4 - 24*d3*x2*xi4 - 24*d4*x2*xi4 - 48*l2*x2*xi4 + 48*l3*x2*xi4 - 48*l2*l3*x2*xi4 + 12*l2p2*x2*xi4 + 12*l3p2*x2*xi4 - 8*Pi2*x2*xi4 + (2.3333333333333335*xi4)/x3 - (2*l1*xi4)/x3 - (2*l2*xi4)/x3 - (2.6666666666666665*l3*xi4)/x3 + (2*l4*xi4)/x3 + (0.06666666666666667*xi4)/x4 + (l1*xi4)/x4 + (l2*xi4)/x4 + (0.8*l3*xi4)/x4 - (l4*xi4)/x4 - (4*l1*xi2)/x - (4*l2*xi2)/x - (8*l3*xi2)/x + (4*l4*xi2)/x + (2*xi4)/x - (8*l1*xi4)/x - (8*l2*xi4)/x - (16*l3*xi4)/x + (8*l4*xi4)/x - 31.68105493042838*x + 8*d1*x + 8*d2*x + 8*d3*x + 8*d4*x + 16*l2*x - 8*l3*x + 16*l2*l3*x - 4*l2p2*x - 66.02877652752343*xi2*x + 16*d1*xi2*x + 16*d2*xi2*x + 16*d3*xi2*x + 16*d4*xi2*x + 32*l2*xi2*x - 17.333333333333332*l3*xi2*x + 32*l2*l3*xi2*x - 8*l2p2*xi2*x - 180.06666666666666*xi4*x + 24*d1*xi4*x + 24*d2*xi4*x + 24*d3*xi4*x + 24*d4*xi4*x + 48*l2*xi4*x - 26.8*l3*xi4*x + 48*l2*l3*xi4*x - 12*l2p2*xi4*x + 8*Pi2*xi4*x;
-            }
-          else if (x > xi)
-            {
-              const double x2 = x * x;
-              const double xi2 = xi * xi;
-              const double xi3 = xi * xi2;
-              const double p1 = pow(-1 + xi, 2);
-              const double p2 = pow(1 + xi, 2);
-              const double l1 = log(1 - x);
-              const double l2 = log(1 - xi);
-              const double l3 = log(x - xi);
-              const double l4 = log(1 + xi);
-              const double l5 = log(x + xi);
-              const double d1 = dilog(0);
-              const double d2 = dilog(1);
-              const double d3 = dilog((-1 + x)/(x - xi));
-              const double d4 = dilog((x - xi)/(-1 + x));
-              const double d5 = dilog((-1 + xi)/(-1 + x));
-              const double d6 = dilog((1 + xi)/(1 - x));
-              const double d7 = dilog((-1 + xi)/(-x + xi));
-              const double d8 = dilog((-1 + x)/(x + xi));
-              const double d9 = dilog((1 + xi)/(x + xi));
-              const double d10 = dilog((x + xi)/(-1 + x));
-              const double l1p2 = l1 * l1;
-              const double l2p2 = l2 * l2;
-              const double l3p2 = l3 * l3;
-              const double l4p2 = l4 * l4;
-              const double l5p2 = l5 * l5;
-              return (26.31894506957162*(-1 - 2*x2 + xi2 + 2*x))/(p1*p2) + (2*d10*(-1 - 2*x2 + xi2 + 2*x))/(p1*p2) - (8*d1*(-1 - 2*x2 + xi2 + 2*x))/(p1*p2) + (8*d2*(-1 - 2*x2 + xi2 + 2*x))/(p1*p2) + (2*d3*(-1 - 2*x2 + xi2 + 2*x))/(p1*p2) + (2*d4*(-1 - 2*x2 + xi2 + 2*x))/(p1*p2) - (2*d5*(-1 - 2*x2 + xi2 + 2*x))/(p1*p2) - (2*d6*(-1 - 2*x2 + xi2 + 2*x))/(p1*p2) - (2*d7*(-1 - 2*x2 + xi2 + 2*x))/(p1*p2) + (2*d8*(-1 - 2*x2 + xi2 + 2*x))/(p1*p2) - (2*d9*(-1 - 2*x2 + xi2 + 2*x))/(p1*p2) - (4*l1p2*(-1 - 2*x2 + xi2 + 2*x))/(p1*p2) - (2*(-13 - 20*x2 + 5*xi2 + 28*x))/(p1*p2) + l1*((-16*(x2 - x))/(p1*p2) + (4*l3*(-1 - 2*x2 + xi2 + 2*x))/(p1*p2) + (4*l5*(-1 - 2*x2 + xi2 + 2*x))/(p1*p2)) + (l2p2*(-x - xi))/(p2*xi) + (l4p2*(x - xi))/(p1*xi) + (l3p2*(2*xi2 - 3*xi3 - x - xi2*x + xi + 4*x2*xi - 2*x*xi))/(p1*p2*xi) + (l5p2*(-2*xi2 - 3*xi3 + x + xi2*x + xi + 4*x2*xi - 2*x*xi))/(p1*p2*xi) + (l3*(2*xi2 - 3*xi3 - x - 5*xi2*x + xi + 8*x2*xi - 2*x*xi))/(p1*p2*xi) + (l5*(-2*xi2 - 3*xi3 + x + 5*xi2*x + xi + 8*x2*xi - 2*x*xi))/(p1*p2*xi) + l4*((2*l5*(-x + xi))/(p1*xi) + (3*xi2 - x - xi - 5*x*xi)/(p1*xi*(1 + xi))) + l2*((2*l3*(x + xi))/(p2*xi) + (3*xi2 - x + xi + 5*x*xi)/(p2*(-1 + xi)*xi));
-            }
-          else
-            {
-              const double ln2 = log(2.);
-              const double p1 = ln2 * ln2;
-              const double x2 = x * x;
-              const double xi2 = xi * xi;
-              const double xi3 = xi * xi2;
-              const double p2 = pow(-1 + xi, 2);
-              const double p3 = pow(1 + xi, 2);
-              const double l1 = log(1 - x);
-              const double l2 = log(1 + x);
-              const double l3 = log(xi);
-              const double l4 = log(1 + xi);
-              const double l5 = log(-x + xi);
-              const double l6 = log(x + xi);
-              const double d1 = dilog(0);
-              const double d2 = dilog(1);
-              const double d3 = dilog((1 + x)/(x - xi));
-              const double d4 = dilog((x - xi)/(1 + x));
-              const double d5 = dilog((-2*xi)/(x - xi));
-              const double d6 = dilog((1 + xi)/(1 - x));
-              const double d7 = dilog((1 + xi)/(1 + x));
-              const double d8 = dilog((2*xi)/(-x + xi));
-              const double d9 = dilog((1 + xi)/(-x + xi));
-              const double d10 = dilog((-1 + x)/(x + xi));
-              const double d11 = dilog((x - xi)/(x + xi));
-              const double d12 = dilog((2*xi)/(x + xi));
-              const double d13 = dilog((1 + xi)/(x + xi));
-              const double d14 = dilog((x + xi)/(-1 + x));
-              const double d15 = dilog((x + xi)/(x - xi));
-              const double l1p2 = l1 * l1;
-              const double l2p2 = l2 * l2;
-              const double l3p2 = l3 * l3;
-              const double l4p2 = l4 * l4;
-              const double l5p2 = l5 * l5;
-              const double l6p2 = l6 * l6;
-              return (-2*d3*(-1 - 2*x2 + xi2 - 2*x))/(p2*p3) - (2*d4*(-1 - 2*x2 + xi2 - 2*x))/(p2*p3) + (2*d7*(-1 - 2*x2 + xi2 - 2*x))/(p2*p3) + (2*d9*(-1 - 2*x2 + xi2 - 2*x))/(p2*p3) + (2*l2p2*(-1 - 2*x2 + xi2 - 2*x))/(p2*p3) + (2*d10*(-1 - 2*x2 + xi2 + 2*x))/(p2*p3) - (2*d13*(-1 - 2*x2 + xi2 + 2*x))/(p2*p3) + (2*d14*(-1 - 2*x2 + xi2 + 2*x))/(p2*p3) - (2*d6*(-1 - 2*x2 + xi2 + 2*x))/(p2*p3) - (2*l1p2*(-1 - 2*x2 + xi2 + 2*x))/(p2*p3) + l2*((-4*l5*(-1 - 2*x2 + xi2 - 2*x))/(p2*p3) + (8*(x2 + x))/(p2*p3)) + l1*((-8*(x2 - x))/(p2*p3) + (4*l6*(-1 - 2*x2 + xi2 + 2*x))/(p2*p3)) + (2*l4p2*x)/(p2*xi) - (26.31894506957162*x)/(p3*xi) + (8*d1*x)/(p3*xi) - (8*d2*x)/(p3*xi) - (4*d11*(x + xi2*x))/(p2*p3*xi) + (4*d12*(x + xi2*x))/(p2*p3*xi) - (4*d15*(x + xi2*x))/(p2*p3*xi) - (4*l3p2*(x + xi2*x))/(p2*p3*xi) - (4*p1*(x + xi2*x))/(p2*p3*xi) + (2*d5*(-2*x2 + x + xi2*x))/(p2*p3*xi) + (2*d8*(2*x2 + x + xi2*x))/(p2*p3*xi) + (l6*(-2*xi2 + 3*xi3 - x - 5*xi2*x - xi - 8*x2*xi - 2*x*xi))/(p2*p3*xi) + (l5p2*(2*xi2 + xi3 + 3*x + 3*xi2*x - 3*xi - 4*x2*xi - 2*x*xi))/(p2*p3*xi) + (l6p2*(-2*xi2 - xi3 + 3*x + 3*xi2*x + 3*xi + 4*x2*xi - 2*x*xi))/(p2*p3*xi) + (2*(-13*x + 15*x*xi))/(p3*(-1 + xi)*xi) + l3*((4*(x + 5*xi2*x))/(p2*p3*xi) - (4*l6*(xi3 - x - xi2*x + xi))/(p2*p3*xi) + (4*l5*(xi3 + x + xi2*x + xi))/(p2*p3*xi)) + ln2*((-8*l3*(x + xi2*x))/(p2*p3*xi) + (4*(x + 5*xi2*x))/(p2*p3*xi) - (4*l6*(xi3 - x - xi2*x + xi))/(p2*p3*xi) + (4*l5*(xi3 + x + xi2*x + xi))/(p2*p3*xi)) + l5*((-8*l6*(x + xi2*x))/(p2*p3*xi) + (2*xi2 - 3*xi3 - x - 5*xi2*x + xi + 8*x2*xi - 2*x*xi)/(p2*p3*xi)) + l4*((2*l6*(-x + xi))/(p2*xi) - (2*l5*(x + xi))/(p2*xi) - (2*(x + 5*x*xi))/(p2*xi*(1 + xi)));
-            }
-        }
-      else
-        {
-          if (x >= xi)
-            return 0;
-          if (x < 1)
-            {
-              const double ln2 = log(2.);
-              const double p1 = ln2 * ln2;
-              const double x2 = x * x;
-              const double xi2 = xi * xi;
-              const double xi3 = xi * xi2;
-              const double p2 = pow(-1 + xi, 2);
-              const double p3 = pow(1 + xi, 2);
-              const double l1 = log(1 - x);
-              const double l2 = log(1 + x);
-              const double l3 = log(xi);
-              const double l4 = log(1 + xi);
-              const double l5 = log(-x + xi);
-              const double l6 = log(x + xi);
-              const double d1 = dilog(0);
-              const double d2 = dilog(1);
-              const double d3 = dilog((1 + x)/(x - xi));
-              const double d4 = dilog((x - xi)/(1 + x));
-              const double d5 = dilog((-2*xi)/(x - xi));
-              const double d6 = dilog((1 + xi)/(1 - x));
-              const double d7 = dilog((1 + xi)/(1 + x));
-              const double d8 = dilog((2*xi)/(-x + xi));
-              const double d9 = dilog((1 + xi)/(-x + xi));
-              const double d10 = dilog((-1 + x)/(x + xi));
-              const double d11 = dilog((x - xi)/(x + xi));
-              const double d12 = dilog((2*xi)/(x + xi));
-              const double d13 = dilog((1 + xi)/(x + xi));
-              const double d14 = dilog((x + xi)/(-1 + x));
-              const double d15 = dilog((x + xi)/(x - xi));
-              const double l1p2 = l1 * l1;
-              const double l2p2 = l2 * l2;
-              const double l3p2 = l3 * l3;
-              const double l4p2 = l4 * l4;
-              const double l5p2 = l5 * l5;
-              const double l6p2 = l6 * l6;
-              return (-2*d3*(-1 - 2*x2 + xi2 - 2*x))/(p2*p3) - (2*d4*(-1 - 2*x2 + xi2 - 2*x))/(p2*p3) + (2*d7*(-1 - 2*x2 + xi2 - 2*x))/(p2*p3) + (2*d9*(-1 - 2*x2 + xi2 - 2*x))/(p2*p3) + (2*l2p2*(-1 - 2*x2 + xi2 - 2*x))/(p2*p3) + (2*d10*(-1 - 2*x2 + xi2 + 2*x))/(p2*p3) - (2*d13*(-1 - 2*x2 + xi2 + 2*x))/(p2*p3) + (2*d14*(-1 - 2*x2 + xi2 + 2*x))/(p2*p3) - (2*d6*(-1 - 2*x2 + xi2 + 2*x))/(p2*p3) - (2*l1p2*(-1 - 2*x2 + xi2 + 2*x))/(p2*p3) + l2*((-4*l5*(-1 - 2*x2 + xi2 - 2*x))/(p2*p3) + (8*(x2 + x))/(p2*p3)) + l1*((-8*(x2 - x))/(p2*p3) + (4*l6*(-1 - 2*x2 + xi2 + 2*x))/(p2*p3)) + (2*l4p2*x)/(p2*xi) - (26.31894506957162*x)/(p3*xi) + (8*d1*x)/(p3*xi) - (8*d2*x)/(p3*xi) - (4*d11*(x + xi2*x))/(p2*p3*xi) + (4*d12*(x + xi2*x))/(p2*p3*xi) - (4*d15*(x + xi2*x))/(p2*p3*xi) - (4*l3p2*(x + xi2*x))/(p2*p3*xi) - (4*p1*(x + xi2*x))/(p2*p3*xi) + (2*d5*(-2*x2 + x + xi2*x))/(p2*p3*xi) + (2*d8*(2*x2 + x + xi2*x))/(p2*p3*xi) + (l6*(-2*xi2 + 3*xi3 - x - 5*xi2*x - xi - 8*x2*xi - 2*x*xi))/(p2*p3*xi) + (l5p2*(2*xi2 + xi3 + 3*x + 3*xi2*x - 3*xi - 4*x2*xi - 2*x*xi))/(p2*p3*xi) + (l6p2*(-2*xi2 - xi3 + 3*x + 3*xi2*x + 3*xi + 4*x2*xi - 2*x*xi))/(p2*p3*xi) + (2*(-13*x + 15*x*xi))/(p3*(-1 + xi)*xi) + l3*((4*(x + 5*xi2*x))/(p2*p3*xi) - (4*l6*(xi3 - x - xi2*x + xi))/(p2*p3*xi) + (4*l5*(xi3 + x + xi2*x + xi))/(p2*p3*xi)) + ln2*((-8*l3*(x + xi2*x))/(p2*p3*xi) + (4*(x + 5*xi2*x))/(p2*p3*xi) - (4*l6*(xi3 - x - xi2*x + xi))/(p2*p3*xi) + (4*l5*(xi3 + x + xi2*x + xi))/(p2*p3*xi)) + l5*((-8*l6*(x + xi2*x))/(p2*p3*xi) + (2*xi2 - 3*xi3 - x - 5*xi2*x + xi + 8*x2*xi - 2*x*xi)/(p2*p3*xi)) + l4*((2*l6*(-x + xi))/(p2*xi) - (2*l5*(x + xi))/(p2*xi) - (2*(x + 5*x*xi))/(p2*xi*(1 + xi)));
-            }
-          else
-            {
-              const double ln2 = log(2.);
-              const double p1 = ln2 * ln2;
-              const double x2 = x * x;
-              const double xi2 = xi * xi;
-              const double xi3 = xi * xi2;
-              const double p2 = pow(-1 + xi, 2);
-              const double p3 = pow(1 + xi, 2);
-              const double l1 = log(-1 + x);
-              const double l2 = log(1 + x);
-              const double l3 = log(-1 + xi);
-              const double l4 = log(xi);
-              const double l5 = log(1 + xi);
-              const double l6 = log(-x + xi);
-              const double l7 = log(x + xi);
-              const double d1 = dilog(0);
-              const double d2 = dilog(1);
-              const double d3 = dilog((-1 + x)/(x - xi));
-              const double d4 = dilog((1 + x)/(x - xi));
-              const double d5 = dilog((x - xi)/(-1 + x));
-              const double d6 = dilog((x - xi)/(1 + x));
-              const double d7 = dilog((-1 + xi)/(-1 + x));
-              const double d8 = dilog((-2*xi)/(x - xi));
-              const double d9 = dilog((1 + xi)/(1 + x));
-              const double d10 = dilog((-1 + xi)/(-x + xi));
-              const double d11 = dilog((2*xi)/(-x + xi));
-              const double d12 = dilog((1 + xi)/(-x + xi));
-              const double d13 = dilog((x - xi)/(x + xi));
-              const double d14 = dilog((2*xi)/(x + xi));
-              const double d15 = dilog((x + xi)/(x - xi));
-              const double l1p2 = l1 * l1;
-              const double l2p2 = l2 * l2;
-              const double l3p2 = l3 * l3;
-              const double l4p2 = l4 * l4;
-              const double l5p2 = l5 * l5;
-              const double l6p2 = l6 * l6;
-              const double l7p2 = l7 * l7;
-              return (2*d12*(-1 - 2*x2 + xi2 - 2*x))/(p2*p3) - (2*d4*(-1 - 2*x2 + xi2 - 2*x))/(p2*p3) - (2*d6*(-1 - 2*x2 + xi2 - 2*x))/(p2*p3) + (2*d9*(-1 - 2*x2 + xi2 - 2*x))/(p2*p3) + (2*l2p2*(-1 - 2*x2 + xi2 - 2*x))/(p2*p3) + (2*d10*(-1 - 2*x2 + xi2 + 2*x))/(p2*p3) - (2*d3*(-1 - 2*x2 + xi2 + 2*x))/(p2*p3) - (2*d5*(-1 - 2*x2 + xi2 + 2*x))/(p2*p3) + (2*d7*(-1 - 2*x2 + xi2 + 2*x))/(p2*p3) + (2*l1p2*(-1 - 2*x2 + xi2 + 2*x))/(p2*p3) + l2*((-4*l6*(-1 - 2*x2 + xi2 - 2*x))/(p2*p3) + (8*(x2 + x))/(p2*p3)) + l1*((8*(x2 - x))/(p2*p3) - (4*l6*(-1 - 2*x2 + xi2 + 2*x))/(p2*p3)) - (4*d13*(x + xi2*x))/(p2*p3*xi) + (4*d14*(x + xi2*x))/(p2*p3*xi) - (4*d15*(x + xi2*x))/(p2*p3*xi) - (8*l6*l7*(x + xi2*x))/(p2*p3*xi) - (4*l4p2*(x + xi2*x))/(p2*p3*xi) - (4*p1*(x + xi2*x))/(p2*p3*xi) + (2*d8*(-2*x2 + x + xi2*x))/(p2*p3*xi) + (2*d11*(2*x2 + x + xi2*x))/(p2*p3*xi) + (l5p2*(x + xi))/(p2*xi) + (l3p2*(x + xi))/(p3*xi) + (2*l7p2*(xi3 + x + xi2*x + xi))/(p2*p3*xi) + (4*l6p2*(xi3 + x + xi2*x - xi - 2*x2*xi))/(p2*p3*xi) - (2*l7*(-3*xi3 + x + 5*xi2*x + xi + 8*x2*xi))/(p2*p3*xi) + (26.31894506957162*(x - xi)*(-1 + xi2 + 2*x*xi))/(p2*p3*xi) - (8*d1*(x - xi)*(-1 + xi2 + 2*x*xi))/(p2*p3*xi) + (8*d2*(x - xi)*(-1 + xi2 + 2*x*xi))/(p2*p3*xi) - (2*(x - xi)*(-13 + 5*xi2 + 20*x*xi))/(p2*p3*xi) + l4*((4*(x + 5*xi2*x))/(p2*p3*xi) - (4*l7*(xi3 - x - xi2*x + xi))/(p2*p3*xi) + (4*l6*(xi3 + x + xi2*x + xi))/(p2*p3*xi)) + ln2*((-8*l4*(x + xi2*x))/(p2*p3*xi) + (4*(x + 5*xi2*x))/(p2*p3*xi) - (4*l7*(xi3 - x - xi2*x + xi))/(p2*p3*xi) + (4*l6*(xi3 + x + xi2*x + xi))/(p2*p3*xi)) + l3*((-2*l6*(x + xi))/(p3*xi) + (-3*xi2 + x - xi - 5*x*xi)/(p3*(-1 + xi)*xi)) + l5*((-2*l6*(x + xi))/(p2*xi) + (-3*xi2 - x + xi - 5*x*xi)/(p2*xi*(1 + xi)));
-            }
-        }
+      const double x2 = x * x;
+      const double x3 = x * x2;
+      const double x4 = x * x3;
+      const double xi2 = xi * xi;
+      const double xi4 = xi2 * xi2;
+      const double l1 = log(1 - (-1 + x)/x);
+      const double l2 = log(1 - x);
+      const double l3 = log(x);
+      const double l4 = log(1 - x/(-1 + x));
+      const double d1 = dilog(1 - x);
+      const double d2 = dilog((-1 + x)/x);
+      const double d3 = dilog(x);
+      const double d4 = dilog(x/(-1 + x));
+      const double l2p2 = l2 * l2;
+      const double l3p2 = l3 * l3;
+      return 14.84052746521419 - 4*d1 - 4*d2 - 4*d3 - 4*d4 + 6*l3 - 8*l2*l3 + 2*l2p2 + 13.681054930428381*x2 - 8*d1*x2 - 8*d2*x2 - 8*d3*x2 - 8*d4*x2 - 16*l2*x2 + 16*l3*x2 - 16*l2*l3*x2 + 4*l2p2*x2 + 4*l3p2*x2 + 39.840527465214194*xi2 - 4*d1*xi2 - 4*d2*xi2 - 4*d3*xi2 - 4*d4*xi2 + 4*l1*xi2 + 4*l2*xi2 + 12*l3*xi2 - 8*l2*l3*xi2 - 4*l4*xi2 + 2*l2p2*xi2 - 4*l3p2*xi2 - (0.3333333333333333*xi2)/x2 + (2*l1*xi2)/x2 + (2*l2*xi2)/x2 + (1.3333333333333333*l3*xi2)/x2 - (2*l4*xi2)/x2 + 27.362109860856762*x2*xi2 - 16*d1*x2*xi2 - 16*d2*x2*xi2 - 16*d3*x2*xi2 - 16*d4*x2*xi2 - 32*l2*x2*xi2 + 32*l3*x2*xi2 - 32*l2*l3*x2*xi2 + 8*l2p2*x2*xi2 + 8*l3p2*x2*xi2 + 64.17386079854752*xi4 - 4*d1*xi4 - 4*d2*xi4 - 4*d3*xi4 - 4*d4*xi4 + 8*l1*xi4 + 8*l2*xi4 + 17.666666666666668*l3*xi4 - 8*l2*l3*xi4 - 8*l4*xi4 + 2*l2p2*xi4 - 8*l3p2*xi4 - (4*xi4)/x2 + (4*l1*xi4)/x2 + (4*l2*xi4)/x2 + (6*l3*xi4)/x2 - (4*l4*xi4)/x2 + 120*x2*xi4 - 24*d1*x2*xi4 - 24*d2*x2*xi4 - 24*d3*x2*xi4 - 24*d4*x2*xi4 - 48*l2*x2*xi4 + 48*l3*x2*xi4 - 48*l2*l3*x2*xi4 + 12*l2p2*x2*xi4 + 12*l3p2*x2*xi4 - 8*Pi2*x2*xi4 + (2.3333333333333335*xi4)/x3 - (2*l1*xi4)/x3 - (2*l2*xi4)/x3 - (2.6666666666666665*l3*xi4)/x3 + (2*l4*xi4)/x3 + (0.06666666666666667*xi4)/x4 + (l1*xi4)/x4 + (l2*xi4)/x4 + (0.8*l3*xi4)/x4 - (l4*xi4)/x4 - (4*l1*xi2)/x - (4*l2*xi2)/x - (8*l3*xi2)/x + (4*l4*xi2)/x + (2*xi4)/x - (8*l1*xi4)/x - (8*l2*xi4)/x - (16*l3*xi4)/x + (8*l4*xi4)/x - 31.68105493042838*x + 8*d1*x + 8*d2*x + 8*d3*x + 8*d4*x + 16*l2*x - 8*l3*x + 16*l2*l3*x - 4*l2p2*x - 66.02877652752343*xi2*x + 16*d1*xi2*x + 16*d2*xi2*x + 16*d3*xi2*x + 16*d4*xi2*x + 32*l2*xi2*x - 17.333333333333332*l3*xi2*x + 32*l2*l3*xi2*x - 8*l2p2*xi2*x - 180.06666666666666*xi4*x + 24*d1*xi4*x + 24*d2*xi4*x + 24*d3*xi4*x + 24*d4*xi4*x + 48*l2*xi4*x - 26.8*l3*xi4*x + 48*l2*l3*xi4*x - 12*l2p2*xi4*x + 8*Pi2*xi4*x;
     }
 
-    double Pgpd1qg_TFCA(double const& x, double const& xi)
+    double Pgpd1qg_TFCA_small(double const& x, double const& xi)
     {
-      if (x < 0)
-        return - Pgpd1qg_TFCA(- x, xi);
-      if (x == 0)
-        return 0;
-      if (xi < 1)
-        {
-          if (x >= 1)
-            return 0;
-          if (x > xi && xi < 1e-2 && xi < 1e-2 * x)
-            {
-              // small-xi series (to xi^4) at fixed x
-              const double x2 = x * x;
-              const double x3 = x * x2;
-              const double x4 = x * x3;
-              const double x5 = pow(x, 5);
-              const double xi2 = xi * xi;
-              const double xi4 = xi2 * xi2;
-              const double l1 = log(1 - (-1 + x)/x);
-              const double l2 = log(1 - x);
-              const double l3 = log(x);
-              const double l4 = log(1 + x);
-              const double l5 = log(1 - x/(-1 + x));
-              const double l6 = log(1 - 1/(1 + x));
-              const double l7 = log(1 - x/(1 + x));
-              const double d1 = dilog((-1 + x)/x);
-              const double d2 = dilog(x);
-              const double d3 = dilog(x/(-1 + x));
-              const double d4 = dilog(1/(1 + x));
-              const double d5 = dilog(x/(1 + x));
-              const double l2p2 = l2 * l2;
-              const double l3p2 = l3 * l3;
-              return -4.710131866303548 - 2*d1 + 4*d2 + 2*d3 - 4*d4 + 4*d5 + 4*l3 + 2*l2*l3 - 4*l3*l4 - 3*l2p2 - 5*l3p2 - 90.30915262149598*x2 - 4*d1*x2 + 8*d2*x2 + 4*d3*x2 - 8*d4*x2 + 8*d5*x2 + 16*l2*x2 + 58.666666666666664*l3*x2 + 4*l2*l3*x2 - 8*l3*l4*x2 - 6*l2p2*x2 - 2*l3p2*x2 + 20.84542368925201*xi2 - 2*d1*xi2 + 4*d2*xi2 + 2*d3*xi2 - 4*d4*xi2 + 4*d5*xi2 + 2*l1*xi2 - 2*l2*xi2 - 18.666666666666668*l3*xi2 + 2*l2*l3*xi2 + 2*l4*xi2 - 4*l3*l4*xi2 + 2*l5*xi2 - 2*l6*xi2 + 4*l7*xi2 - 3*l2p2*xi2 - 13*l3p2*xi2 - (2*xi2)/x2 + (l1*xi2)/x2 + (l2*xi2)/x2 + (2.3333333333333335*l3*xi2)/x2 + (2*l4*xi2)/x2 + (l5*xi2)/x2 + (2*l7*xi2)/x2 - 175.7116385763253*x2*xi2 - 8*d1*x2*xi2 + 16*d2*x2*xi2 + 8*d3*x2*xi2 - 16*d4*x2*xi2 + 16*d5*x2*xi2 + 24*l2*x2*xi2 + 126.13333333333334*l3*x2*xi2 + 8*l2*l3*x2*xi2 - 4*l4*x2*xi2 - 16*l3*l4*x2*xi2 - 4*l6*x2*xi2 - 12*l2p2*x2*xi2 - 4*l3p2*x2*xi2 + (2.2044444444444444*xi2)/x3 + 44.20542368925201*xi4 - 2*d1*xi4 + 4*d2*xi4 + 2*d3*xi4 - 4*d4*xi4 + 4*d5*xi4 + 4*l1*xi4 - 2*l2*xi4 - 43.13333333333333*l3*xi4 + 2*l2*l3*xi4 + 5*l4*xi4 - 4*l3*l4*xi4 + 4*l5*xi4 - 3*l6*xi4 + 8*l7*xi4 - 3*l2p2*xi4 - 21*l3p2*xi4 + (3.6666666666666665*xi4)/x2 + (2*l1*xi4)/x2 + (2*l2*xi4)/x2 + (6*l3*xi4)/x2 + (4*l4*xi4)/x2 + (2*l5*xi4)/x2 + (4*l7*xi4)/x2 - 280.27537414965985*x2*xi4 - 12*d1*x2*xi4 + 24*d2*x2*xi4 + 12*d3*x2*xi4 - 24*d4*x2*xi4 + 24*d5*x2*xi4 + 28*l2*x2*xi4 + 198.9142857142857*l3*x2*xi4 + 12*l2*l3*x2*xi4 - 10*l4*x2*xi4 - 24*l3*l4*x2*xi4 - 10*l6*x2*xi4 - 18*l2p2*x2*xi4 - 6*l3p2*x2*xi4 + 2*Pi2*x2*xi4 - (2.382222222222222*xi4)/x3 - (l1*xi4)/x3 - (l2*xi4)/x3 - (2.3333333333333335*l3*xi4)/x3 + (2*l4*xi4)/x3 - (l5*xi4)/x3 + (2*l7*xi4)/x3 - (0.9333333333333333*xi4)/x4 + (0.5*l1*xi4)/x4 + (0.5*l2*xi4)/x4 + (0.9*l3*xi4)/x4 + (l4*xi4)/x4 + (0.5*l5*xi4)/x4 + (l7*xi4)/x4 + (1.0753741496598639*xi4)/x5 + 8.88888888888889/x - (20.88888888888889*xi2)/x - (2*l1*xi2)/x - (2*l2*xi2)/x - (10*l3*xi2)/x + (4*l4*xi2)/x - (2*l5*xi2)/x + (4*l7*xi2)/x - (46.666666666666664*xi4)/x - (4*l1*xi4)/x - (4*l2*xi4)/x - (20*l3*xi4)/x + (8*l4*xi4)/x - (4*l5*xi4)/x + (8*l7*xi4)/x + 93.4202637326071*x + 4*d1*x - 8*d2*x - 4*d3*x - 8*d4*x + 8*d5*x - 16*l2*x + 32*l3*x - 4*l2*l3*x - 8*l3*l4*x + 6*l2p2*x - 6*l3p2*x + 178.8405274652142*xi2*x + 8*d1*xi2*x - 16*d2*xi2*x - 8*d3*xi2*x - 16*d4*xi2*x + 16*d5*xi2*x - 24*l2*xi2*x + 62.666666666666664*l3*xi2*x - 8*l2*l3*xi2*x - 4*l4*xi2*x - 16*l3*l4*xi2*x - 4*l6*xi2*x + 12*l2p2*xi2*x - 12*l3p2*xi2*x + 280.93333333333334*xi4*x + 12*d1*xi4*x - 24*d2*xi4*x - 12*d3*xi4*x - 24*d4*xi4*x + 24*d5*xi4*x - 28*l2*xi4*x + 91.6*l3*xi4*x - 12*l2*l3*xi4*x - 10*l4*xi4*x - 24*l3*l4*xi4*x - 10*l6*xi4*x + 18*l2p2*xi4*x - 18*l3p2*xi4*x - 2*Pi2*xi4*x;
-            }
-          else if (x > xi)
-            {
-              const double ln2 = log(2.);
-              const double x2 = x * x;
-              const double xi2 = xi * xi;
-              const double xi3 = xi * xi2;
-              const double xi4 = xi * xi3;
-              const double xi5 = pow(xi, 5);
-              const double p1 = pow(-1 + xi, 2);
-              const double p2 = pow(1 + xi, 2);
-              const double l1 = log(1 - x);
-              const double l2 = log(1 + x);
-              const double l3 = log(1 - xi);
-              const double l4 = log(x - xi);
-              const double l5 = log(xi);
-              const double l6 = log(1 + xi);
-              const double l7 = log(x + xi);
-              const double d1 = dilog(0);
-              const double d2 = dilog(1);
-              const double d3 = dilog(1/(1 - (-1 + xi)/(-1 + x)));
-              const double d4 = dilog((1 - xi)/(1 + x));
-              const double d5 = dilog((x - xi)/(-1 + x));
-              const double d6 = dilog((x - xi)/(1 + x));
-              const double d7 = dilog((-1 + x)/(-1 + xi));
-              const double d8 = dilog((-1 + xi)/(-1 + x));
-              const double d9 = dilog((0.5*(-1 + xi))/xi);
-              const double d10 = dilog((1 - x)/(1 + xi));
-              const double d11 = dilog((1 + xi)/(1 - x));
-              const double d12 = dilog((1 + xi)/(1 + x));
-              const double d13 = dilog((0.5*(1 + xi))/xi);
-              const double d14 = dilog((-x + xi)/(-1 + xi));
-              const double d15 = dilog((0.5*(-x + xi))/xi);
-              const double d16 = dilog((-1 + x)/(x + xi));
-              const double d17 = dilog((x + xi)/(-1 + x));
-              const double d18 = dilog((x + xi)/(1 + x));
-              const double d19 = dilog((0.5*(x + xi))/xi);
-              const double d20 = dilog((x + xi)/(1 + xi));
-              const double d21 = dilog(1/(1 - (x + xi)/(-1 + x)));
-              const double l1p2 = l1 * l1;
-              const double l3p2 = l3 * l3;
-              const double l4p2 = l4 * l4;
-              const double l6p2 = l6 * l6;
-              const double l7p2 = l7 * l7;
-              return l5*((4*l6*(x2 - xi2 - 3*x2*xi2 + xi4))/(xi3*p1*p2) - (4*l7*(x2 - xi2 - 3*x2*xi2 + xi4))/(xi3*p1*p2)) + ln2*((-4*l3*(x2 - xi2 - 3*x2*xi2 + xi4))/(xi3*p1*p2) + (4*l4*(x2 - xi2 - 3*x2*xi2 + xi4))/(xi3*p1*p2) + (4*l6*(x2 - xi2 - 3*x2*xi2 + xi4))/(xi3*p1*p2) - (4*l7*(x2 - xi2 - 3*x2*xi2 + xi4))/(xi3*p1*p2)) - (4*d13*(x2 - xi2 - 3*x2*xi2 + xi4))/(xi3*p1*p2) - (4*d15*(x2 - xi2 - 3*x2*xi2 + xi4))/(xi3*p1*p2) + (4*d19*(x2 - xi2 - 3*x2*xi2 + xi4))/(xi3*p1*p2) + (4*d9*(x2 - xi2 - 3*x2*xi2 + xi4))/(xi3*p1*p2) + l2*((-2*l3*(-1 - 2*x2 + xi2 - 2*x))/(p1*p2) + (2*l4*(-1 - 2*x2 + xi2 - 2*x))/(p1*p2) - (2*l6*(-1 - 2*x2 + xi2 - 2*x))/(p1*p2) + (2*l7*(-1 - 2*x2 + xi2 - 2*x))/(p1*p2)) + (d17*(1 + 2*x2 - xi2 - 2*x))/(p1*p2) + (d21*(1 + 2*x2 - xi2 - 2*x))/(p1*p2) + (d5*(1 + 2*x2 - xi2 - 2*x))/(p1*p2) + (2*d12*(-1 - 2*x2 + xi2 - 2*x))/(p1*p2) - (2*d18*(-1 - 2*x2 + xi2 - 2*x))/(p1*p2) + (2*d4*(-1 - 2*x2 + xi2 - 2*x))/(p1*p2) - (2*d6*(-1 - 2*x2 + xi2 - 2*x))/(p1*p2) - (6.579736267392905*(-1 - 2*x2 + xi2 + 2*x))/(p1*p2) + (2*d10*(-1 - 2*x2 + xi2 + 2*x))/(p1*p2) + (d11*(-1 - 2*x2 + xi2 + 2*x))/(p1*p2) - (2*d14*(-1 - 2*x2 + xi2 + 2*x))/(p1*p2) + (d16*(-1 - 2*x2 + xi2 + 2*x))/(p1*p2) + (2*d1*(-1 - 2*x2 + xi2 + 2*x))/(p1*p2) - (2*d20*(-1 - 2*x2 + xi2 + 2*x))/(p1*p2) - (2*d2*(-1 - 2*x2 + xi2 + 2*x))/(p1*p2) + (d3*(-1 - 2*x2 + xi2 + 2*x))/(p1*p2) + (d7*(-1 - 2*x2 + xi2 + 2*x))/(p1*p2) + (d8*(-1 - 2*x2 + xi2 + 2*x))/(p1*p2) + (4*l1p2*(-1 - 2*x2 + xi2 + 2*x))/(p1*p2) - (4*(4*x2 + xi2 + 2*x2*xi2 + xi4 - 4*x - 4*xi2*x))/(xi2*p1*p2) + (0.5*l7p2*(4*x2 - 4*xi2 - 12*x2*xi2 - 5*xi3 - 2*x2*xi3 - 4*xi4 - 3*xi5 - 4*xi2*x - 14*xi3*x - 4*xi4*x))/(xi3*p1*p2) + (0.5*l6p2*(4*x2 - 4*xi2 - 12*x2*xi2 - 7*xi3 - 6*x2*xi3 - 4*xi4 - xi5 - 4*xi2*x - 10*xi3*x - 4*xi4*x))/(xi3*p1*p2) + (0.5*l4p2*(-4*x2 + 4*xi2 + 12*x2*xi2 - 5*xi3 - 2*x2*xi3 + 4*xi4 - 3*xi5 + 4*xi2*x - 14*xi3*x + 4*xi4*x))/(xi3*p1*p2) + (0.5*l3p2*(-4*x2 + 4*xi2 + 12*x2*xi2 - 7*xi3 - 6*x2*xi3 + 4*xi4 - xi5 + 4*xi2*x - 10*xi3*x + 4*xi4*x))/(xi3*p1*p2) + l1*((3*l3*(1 + 2*x2 - xi2 - 2*x))/(p1*p2) + (l4*(1 + 2*x2 - xi2 - 2*x))/(p1*p2) + (l7*(1 + 2*x2 - xi2 - 2*x))/(p1*p2) + (16*(x2 - x))/(p1*p2) - (3*l6*(-1 - 2*x2 + xi2 + 2*x))/(p1*p2)) + (2*l7*(4*x2 - xi2 + 4*x2*xi2 - 6*xi3 - 5*xi4 + 6*xi2*x - xi3*x + 12*x2*xi + 3*x*xi))/(xi2*p1*p2) + l4*((4*l5*(x2 - xi2 - 3*x2*xi2 + xi4))/(xi3*p1*p2) + (8*l7*x)/(p1*p2) - (2*l6*(2*x2 - 2*xi2 - 6*x2*xi2 - xi3 - 2*x2*xi3 + 2*xi4 + xi5 + 2*xi3*x))/(xi3*p1*p2) + (2*(4*x2 - xi2 + 4*x2*xi2 + 6*xi3 - 5*xi4 + 6*xi2*x + xi3*x - 12*x2*xi - 3*x*xi))/(xi2*p1*p2)) + l6*((4*l7*(-x2 + xi2 + 3*x2*xi2 + xi3 + xi4 + xi5 + xi2*x + 4*xi3*x + xi4*x))/(xi3*p1*p2) - (2*(4*x2 - xi2 - 5*xi3 - xi2*x + 8*x2*xi + 3*x*xi))/(xi2*p1*(1 + xi))) + l3*((4*l6*(-1 - 2*x2 + xi2))/(p1*p2) - (4*l5*(x2 - xi2 - 3*x2*xi2 + xi4))/(xi3*p1*p2) - (2*l7*(-2*x2 + 2*xi2 + 6*x2*xi2 - xi3 - 2*x2*xi3 - 2*xi4 + xi5 + 2*xi3*x))/(xi3*p1*p2) - (4*l4*(-x2 + xi2 + 3*x2*xi2 - xi3 + xi4 - xi5 + xi2*x - 4*xi3*x + xi4*x))/(xi3*p1*p2) - (2*(-4*x2 + xi2 - 5*xi3 + xi2*x + 8*x2*xi + 3*x*xi))/(xi2*p2*(-1 + xi)));
-            }
-          else
-            {
-              const double ln2 = log(2.);
-              const double p1 = ln2 * ln2;
-              const double x2 = x * x;
-              const double xi2 = xi * xi;
-              const double xi3 = xi * xi2;
-              const double xi4 = xi * xi3;
-              const double xi5 = pow(xi, 5);
-              const double p2 = pow(-1 + xi, 2);
-              const double p3 = pow(1 + xi, 2);
-              const double l1 = log(1 - x);
-              const double l2 = log(1 + x);
-              const double l3 = log(1 - xi);
-              const double l4 = log(xi);
-              const double l5 = log(1 + xi);
-              const double l6 = log(-x + xi);
-              const double l7 = log(x + xi);
-              const double d1 = dilog(0);
-              const double d2 = dilog(1);
-              const double d3 = dilog(1/(1 - (1 - xi)/(1 + x)));
-              const double d4 = dilog(1/(1 - (1 + x)/(x - xi)));
-              const double d5 = dilog(1/(1 - (-1 + xi)/(-1 + x)));
-              const double d6 = dilog((1 + x)/(1 - xi));
-              const double d7 = dilog((1 - xi)/(1 + x));
-              const double d8 = dilog((x - xi)/(-1 + x));
-              const double d9 = dilog((x - xi)/(1 + x));
-              const double d10 = dilog((-1 + x)/(-1 + xi));
-              const double d11 = dilog((-1 + xi)/(-1 + x));
-              const double d12 = dilog((1 - x)/(1 + xi));
-              const double d13 = dilog((1 + x)/(1 + xi));
-              const double d14 = dilog(-((x - xi)/(1 + xi)));
-              const double d15 = dilog(-((1 + xi)/(x - xi)));
-              const double d16 = dilog((1 + xi)/(-x + xi));
-              const double d17 = dilog((0.5*(-x + xi))/xi);
-              const double d18 = dilog((-x + xi)/(1 + xi));
-              const double d19 = dilog((x + xi)/(1 + x));
-              const double d20 = dilog((x + xi)/(x - xi));
-              const double d21 = dilog((x + xi)/(-1 + xi));
-              const double d22 = dilog((0.5*(x + xi))/xi);
-              const double d23 = dilog((x + xi)/(1 + xi));
-              const double d24 = dilog(1/(1 + (1 + xi)/(x - xi)));
-              const double d25 = dilog(1/(1 - (1 + x)/(x + xi)));
-              const double d26 = dilog(1/(1 - (x - xi)/(x + xi)));
-              const double d27 = dilog(1/(1 - (-1 + xi)/(x + xi)));
-              const double d28 = dilog(1/(1 - (2*xi)/(x + xi)));
-              const double l1p2 = l1 * l1;
-              const double l2p2 = l2 * l2;
-              const double l3p2 = l3 * l3;
-              const double l4p2 = l4 * l4;
-              const double l5p2 = l5 * l5;
-              const double l6p2 = l6 * l6;
-              const double l7p2 = l7 * l7;
-              return (-4*d17*(x2 - xi2 - 3*x2*xi2 + xi4))/(xi3*p2*p3) + (d10*(1 + 2*x2 - xi2 - 2*x))/(p2*p3) + (d11*(1 + 2*x2 - xi2 - 2*x))/(p2*p3) - (2*d13*(-1 - 2*x2 + xi2 - 2*x))/(p2*p3) + (2*d18*(-1 - 2*x2 + xi2 - 2*x))/(p2*p3) + (d6*(-1 - 2*x2 + xi2 - 2*x))/(p2*p3) + (d7*(-1 - 2*x2 + xi2 - 2*x))/(p2*p3) - (2*l2p2*(-1 - 2*x2 + xi2 - 2*x))/(p2*p3) + (6.579736267392905*x)/(p2*p3) + (4*d1*x)/(p2*p3) - (4*d2*x)/(p2*p3) - (2*l3p2*x)/(p2*p3) + (d3*(1 + 2*x2 - xi2 + 2*x))/(p2*p3) + (2*d12*(-1 - 2*x2 + xi2 + 2*x))/(p2*p3) - (2*d23*(-1 - 2*x2 + xi2 + 2*x))/(p2*p3) + (d5*(-1 - 2*x2 + xi2 + 2*x))/(p2*p3) + (d8*(-1 - 2*x2 + xi2 + 2*x))/(p2*p3) + (2*l1p2*(-1 - 2*x2 + xi2 + 2*x))/(p2*p3) + (0.5*l6p2*(-4*x2 + 4*xi2 + 12*x2*xi2 - 5*xi3 - 2*x2*xi3 + 4*xi4 - 3*xi5 + 4*xi2*x - 14*xi3*x + 4*xi4*x))/(xi3*p2*p3) + (0.5*l7p2*(4*x2 - 4*xi2 - 12*x2*xi2 + 5*xi3 + 2*x2*xi3 - 4*xi4 + 3*xi5 + 4*xi2*x - 14*xi3*x + 4*xi4*x))/(xi3*p2*p3) + l2*((2*l5*(-1 - 2*x2 + xi2 - 2*x))/(p2*p3) + (2*l6*(-1 - 2*x2 + xi2 - 2*x))/(p2*p3) + (l7*(-1 - 2*x2 + xi2 - 2*x))/(p2*p3) - (8*(x2 + x))/(p2*p3) + (l3*(1 + 2*x2 - xi2 + 2*x))/(p2*p3)) + l1*((l6*(1 + 2*x2 - xi2 - 2*x))/(p2*p3) + (8*(x2 - x))/(p2*p3) + (l3*(-1 - 2*x2 + xi2 + 2*x))/(p2*p3) - (2*l5*(-1 - 2*x2 + xi2 + 2*x))/(p2*p3) - (2*l7*(-1 - 2*x2 + xi2 + 2*x))/(p2*p3)) + l4*((-4*l6*(-x2 + xi2 + 3*x2*xi2 - 2*xi3 - xi4 - 2*xi5 + 2*xi2*x + 2*xi4*x))/(xi3*p2*p3) - (4*l7*(x2 - xi2 - 3*x2*xi2 + 2*xi3 + xi4 + 2*xi5 + 2*xi2*x + 2*xi4*x))/(xi3*p2*p3) - (8*(-3*x + xi2*x))/(p2*p3*xi)) + ln2*((-4*l6*(-x2 + xi2 + 3*x2*xi2 - 2*xi3 - xi4 - 2*xi5 + 2*xi2*x + 2*xi4*x))/(xi3*p2*p3) - (4*l7*(x2 - xi2 - 3*x2*xi2 + 2*xi3 + xi4 + 2*xi5 + 2*xi2*x + 2*xi4*x))/(xi3*p2*p3) - (8*(-3*x + xi2*x))/(p2*p3*xi) + (16*l4*(x + xi2*x))/(p2*p3*xi)) - (4*l5p2*x)/(p2*xi) + (8*l4p2*(x + xi2*x))/(p2*p3*xi) + (8*p1*(x + xi2*x))/(p2*p3*xi) - (0.5*d15*(1 + x)*(x - xi))/(p3*(-1 + xi)*xi) + (0.5*d16*(1 + x)*(x - xi))/(p3*(-1 + xi)*xi) + (0.5*d25*(1 + 2*x - xi)*(x + xi))/(p2*xi*(1 + xi)) + (0.5*d27*(1 + 2*x - xi)*(x + xi))/(p2*xi*(1 + xi)) + (0.5*d21*(-1 - 2*x + xi)*(x + xi))/(p2*xi*(1 + xi)) + (0.5*d14*(x - xi)*(1 + 2*x + xi))/(p3*(-1 + xi)*xi) + (0.5*d19*(x - xi)*(1 + 2*x + xi))/(p3*(-1 + xi)*xi) + (0.5*d9*(x - xi)*(1 + 2*x + xi))/(p3*(-1 + xi)*xi) + (0.5*d24*(-x + xi)*(1 + 2*x + xi))/(p3*(-1 + xi)*xi) + (0.5*d4*(-x + xi)*(1 + 2*x + xi))/(p3*(-1 + xi)*xi) + (d22*(4*x2 - 4*xi2 - 12*x2*xi2 - x2*xi3 + 4*xi4 - xi2*x + xi4*x + x2*xi))/(xi3*p2*p3) + (d26*(x2 - x*xi))/((-1 + xi2)*xi2) + (d28*(x2 - x*xi))/(xi2*(-1 + xi)*(1 + xi)) - (4*(4*x + 3*xi2*x - x*xi))/(xi2*p3*(-1 + xi)) + (d20*(-x2 + x*xi))/((-1 + xi2)*xi2) - (2*l7*(4*x2 - xi2 + 4*x2*xi2 + 6*xi3 - 5*xi4 - 6*xi2*x - xi3*x - 12*x2*xi + 3*x*xi))/(xi2*p2*p3) + l6*((8*l7*x)/(p2*p3) + (2*(4*x2 - xi2 + 4*x2*xi2 + 6*xi3 - 5*xi4 + 6*xi2*x + xi3*x - 12*x2*xi - 3*x*xi))/(xi2*p2*p3)) + l5*((-2*l7*(-4*xi2 - 3*xi3 - 2*x - 2*xi2*x - xi + 2*x2*xi - 6*x*xi))/(p2*p3*xi) + (4*(-3*x + x*xi))/(p2*xi*(1 + xi)) + (2*l6*(-4*xi2 - 3*xi3 + 2*x + 2*xi2*x - xi + 2*x2*xi + 6*x*xi))/(p2*p3*xi));
-            }
-        }
-      else
-        {
-          if (x >= xi)
-            return 0;
-          if (x < 1)
-            {
-              const double ln2 = log(2.);
-              const double p1 = ln2 * ln2;
-              const double x2 = x * x;
-              const double xi2 = xi * xi;
-              const double xi3 = xi * xi2;
-              const double xi4 = xi * xi3;
-              const double xi5 = pow(xi, 5);
-              const double p2 = pow(-1 + xi, 2);
-              const double p3 = pow(1 + xi, 2);
-              const double l1 = log(1 - x);
-              const double l2 = log(1 + x);
-              const double l3 = log(-1 + xi);
-              const double l4 = log(xi);
-              const double l5 = log(1 + xi);
-              const double l6 = log(-x + xi);
-              const double l7 = log(x + xi);
-              const double d1 = dilog(0);
-              const double d2 = dilog(1);
-              const double d3 = dilog(1/(1 - (1 - xi)/(1 + x)));
-              const double d4 = dilog(1/(1 - (1 + x)/(x - xi)));
-              const double d5 = dilog(1/(1 - (-1 + xi)/(-1 + x)));
-              const double d6 = dilog((1 + x)/(1 - xi));
-              const double d7 = dilog((1 - xi)/(1 + x));
-              const double d8 = dilog((x - xi)/(-1 + x));
-              const double d9 = dilog((x - xi)/(1 + x));
-              const double d10 = dilog((-1 + x)/(-1 + xi));
-              const double d11 = dilog((-1 + xi)/(-1 + x));
-              const double d12 = dilog((1 - x)/(1 + xi));
-              const double d13 = dilog((1 + x)/(1 + xi));
-              const double d14 = dilog(-((x - xi)/(1 + xi)));
-              const double d15 = dilog(-((1 + xi)/(x - xi)));
-              const double d16 = dilog((1 + xi)/(-x + xi));
-              const double d17 = dilog((0.5*(-x + xi))/xi);
-              const double d18 = dilog((-x + xi)/(1 + xi));
-              const double d19 = dilog((x + xi)/(1 + x));
-              const double d20 = dilog((x + xi)/(x - xi));
-              const double d21 = dilog((x + xi)/(-1 + xi));
-              const double d22 = dilog((0.5*(x + xi))/xi);
-              const double d23 = dilog((x + xi)/(1 + xi));
-              const double d24 = dilog(1/(1 + (1 + xi)/(x - xi)));
-              const double d25 = dilog(1/(1 - (1 + x)/(x + xi)));
-              const double d26 = dilog(1/(1 - (x - xi)/(x + xi)));
-              const double d27 = dilog(1/(1 - (-1 + xi)/(x + xi)));
-              const double d28 = dilog(1/(1 - (2*xi)/(x + xi)));
-              const double l1p2 = l1 * l1;
-              const double l2p2 = l2 * l2;
-              const double l3p2 = l3 * l3;
-              const double l4p2 = l4 * l4;
-              const double l5p2 = l5 * l5;
-              const double l6p2 = l6 * l6;
-              const double l7p2 = l7 * l7;
-              return (-4*d17*(x2 - xi2 - 3*x2*xi2 + xi4))/(xi3*p2*p3) + (d10*(1 + 2*x2 - xi2 - 2*x))/(p2*p3) + (d11*(1 + 2*x2 - xi2 - 2*x))/(p2*p3) - (2*d13*(-1 - 2*x2 + xi2 - 2*x))/(p2*p3) + (2*d18*(-1 - 2*x2 + xi2 - 2*x))/(p2*p3) + (d6*(-1 - 2*x2 + xi2 - 2*x))/(p2*p3) + (d7*(-1 - 2*x2 + xi2 - 2*x))/(p2*p3) - (2*l2p2*(-1 - 2*x2 + xi2 - 2*x))/(p2*p3) - (13.15947253478581*x)/(p2*p3) + (4*d1*x)/(p2*p3) - (4*d2*x)/(p2*p3) - (2*l3p2*x)/(p2*p3) + (d3*(1 + 2*x2 - xi2 + 2*x))/(p2*p3) + (2*d12*(-1 - 2*x2 + xi2 + 2*x))/(p2*p3) - (2*d23*(-1 - 2*x2 + xi2 + 2*x))/(p2*p3) + (d5*(-1 - 2*x2 + xi2 + 2*x))/(p2*p3) + (d8*(-1 - 2*x2 + xi2 + 2*x))/(p2*p3) + (2*l1p2*(-1 - 2*x2 + xi2 + 2*x))/(p2*p3) + (0.5*l6p2*(-4*x2 + 4*xi2 + 12*x2*xi2 - 5*xi3 - 2*x2*xi3 + 4*xi4 - 3*xi5 + 4*xi2*x - 14*xi3*x + 4*xi4*x))/(xi3*p2*p3) + (0.5*l7p2*(4*x2 - 4*xi2 - 12*x2*xi2 + 5*xi3 + 2*x2*xi3 - 4*xi4 + 3*xi5 + 4*xi2*x - 14*xi3*x + 4*xi4*x))/(xi3*p2*p3) + l2*((2*l5*(-1 - 2*x2 + xi2 - 2*x))/(p2*p3) + (2*l6*(-1 - 2*x2 + xi2 - 2*x))/(p2*p3) + (l7*(-1 - 2*x2 + xi2 - 2*x))/(p2*p3) - (8*(x2 + x))/(p2*p3) + (l3*(1 + 2*x2 - xi2 + 2*x))/(p2*p3)) + l1*((l6*(1 + 2*x2 - xi2 - 2*x))/(p2*p3) + (8*(x2 - x))/(p2*p3) + (l3*(-1 - 2*x2 + xi2 + 2*x))/(p2*p3) - (2*l5*(-1 - 2*x2 + xi2 + 2*x))/(p2*p3) - (2*l7*(-1 - 2*x2 + xi2 + 2*x))/(p2*p3)) + l4*((4*l7*(-x2 + xi2 + 3*x2*xi2 - 2*xi3 - xi4 - 2*xi5 - 2*xi2*x - 2*xi4*x))/(xi3*p2*p3) - (4*l6*(-x2 + xi2 + 3*x2*xi2 - 2*xi3 - xi4 - 2*xi5 + 2*xi2*x + 2*xi4*x))/(xi3*p2*p3) - (8*(-3*x + xi2*x))/(p2*p3*xi)) + ln2*((4*l7*(-x2 + xi2 + 3*x2*xi2 - 2*xi3 - xi4 - 2*xi5 - 2*xi2*x - 2*xi4*x))/(xi3*p2*p3) - (4*l6*(-x2 + xi2 + 3*x2*xi2 - 2*xi3 - xi4 - 2*xi5 + 2*xi2*x + 2*xi4*x))/(xi3*p2*p3) - (8*(-3*x + xi2*x))/(p2*p3*xi) + (16*l4*(x + xi2*x))/(p2*p3*xi)) - (4*l5p2*x)/(p2*xi) + (8*l4p2*(x + xi2*x))/(p2*p3*xi) + (8*p1*(x + xi2*x))/(p2*p3*xi) - (0.5*d15*(1 + x)*(x - xi))/(p3*(-1 + xi)*xi) + (0.5*d16*(1 + x)*(x - xi))/(p3*(-1 + xi)*xi) + (0.5*d25*(1 + 2*x - xi)*(x + xi))/(p2*xi*(1 + xi)) + (0.5*d27*(1 + 2*x - xi)*(x + xi))/(p2*xi*(1 + xi)) + (0.5*d21*(-1 - 2*x + xi)*(x + xi))/(p2*xi*(1 + xi)) + (0.5*d14*(x - xi)*(1 + 2*x + xi))/(p3*(-1 + xi)*xi) + (0.5*d19*(x - xi)*(1 + 2*x + xi))/(p3*(-1 + xi)*xi) + (0.5*d9*(x - xi)*(1 + 2*x + xi))/(p3*(-1 + xi)*xi) + (0.5*d24*(-x + xi)*(1 + 2*x + xi))/(p3*(-1 + xi)*xi) + (0.5*d4*(-x + xi)*(1 + 2*x + xi))/(p3*(-1 + xi)*xi) + (d22*(4*x2 - 4*xi2 - 12*x2*xi2 - x2*xi3 + 4*xi4 - xi2*x + xi4*x + x2*xi))/(xi3*p2*p3) + (d26*(x2 - x*xi))/((-1 + xi2)*xi2) + (d28*(x2 - x*xi))/(xi2*(-1 + xi)*(1 + xi)) - (4*(4*x + 3*xi2*x - x*xi))/(xi2*p3*(-1 + xi)) + (d20*(-x2 + x*xi))/((-1 + xi2)*xi2) - (2*l7*(4*x2 - xi2 + 4*x2*xi2 + 6*xi3 - 5*xi4 - 6*xi2*x - xi3*x - 12*x2*xi + 3*x*xi))/(xi2*p2*p3) + l6*((8*l7*x)/(p2*p3) + (2*(4*x2 - xi2 + 4*x2*xi2 + 6*xi3 - 5*xi4 + 6*xi2*x + xi3*x - 12*x2*xi - 3*x*xi))/(xi2*p2*p3)) + l5*((-2*l7*(-4*xi2 - 3*xi3 - 2*x - 2*xi2*x - xi + 2*x2*xi - 6*x*xi))/(p2*p3*xi) + (4*(-3*x + x*xi))/(p2*xi*(1 + xi)) + (2*l6*(-4*xi2 - 3*xi3 + 2*x + 2*xi2*x - xi + 2*x2*xi + 6*x*xi))/(p2*p3*xi));
-            }
-          else
-            {
-              const double ln2 = log(2.);
-              const double p1 = ln2 * ln2;
-              const double x2 = x * x;
-              const double xi2 = xi * xi;
-              const double xi3 = xi * xi2;
-              const double xi4 = xi * xi3;
-              const double xi5 = pow(xi, 5);
-              const double p2 = pow(-1 + xi, 2);
-              const double p3 = pow(1 + xi, 2);
-              const double l1 = log(-1 + x);
-              const double l2 = log(1 + x);
-              const double l3 = log(-1 + xi);
-              const double l4 = log(xi);
-              const double l5 = log(1 + xi);
-              const double l6 = log(-x + xi);
-              const double l7 = log(x + xi);
-              const double d1 = dilog(0);
-              const double d2 = dilog(1);
-              const double d3 = dilog(1/(1 - (1 - xi)/(1 + x)));
-              const double d4 = dilog(1/(1 - (1 + x)/(x - xi)));
-              const double d5 = dilog((1 + x)/(1 - xi));
-              const double d6 = dilog((1 - xi)/(1 + x));
-              const double d7 = dilog((x - xi)/(-1 + x));
-              const double d8 = dilog((x - xi)/(1 + x));
-              const double d9 = dilog((-1 + x)/(-1 + xi));
-              const double d10 = dilog((-1 + xi)/(-1 + x));
-              const double d11 = dilog((0.5*(-1 + xi))/xi);
-              const double d12 = dilog((1 + x)/(1 + xi));
-              const double d13 = dilog(-((x - xi)/(1 + xi)));
-              const double d14 = dilog((1 + xi)/(1 - x));
-              const double d15 = dilog((1 + xi)/(1 + x));
-              const double d16 = dilog(-((1 + xi)/(x - xi)));
-              const double d17 = dilog((0.5*(1 + xi))/xi);
-              const double d18 = dilog((1 + xi)/(-x + xi));
-              const double d19 = dilog((-x + xi)/(-1 + xi));
-              const double d20 = dilog((-x + xi)/(1 + xi));
-              const double d21 = dilog((-1 + x)/(x + xi));
-              const double d22 = dilog((x + xi)/(-1 + x));
-              const double d23 = dilog((x + xi)/(1 + x));
-              const double d24 = dilog((x + xi)/(x - xi));
-              const double d25 = dilog((x + xi)/(-1 + xi));
-              const double d26 = dilog((0.5*(x + xi))/xi);
-              const double d27 = dilog(1/(1 + (1 + xi)/(x - xi)));
-              const double d28 = dilog(1/(1 - (1 + x)/(x + xi)));
-              const double d29 = dilog(1/(1 - (x - xi)/(x + xi)));
-              const double d30 = dilog(1/(1 - (-1 + xi)/(x + xi)));
-              const double d31 = dilog(1/(1 - (2*xi)/(x + xi)));
-              const double d32 = dilog(1/(1 - (x + xi)/(-1 + x)));
-              const double l1p2 = l1 * l1;
-              const double l2p2 = l2 * l2;
-              const double l3p2 = l3 * l3;
-              const double l4p2 = l4 * l4;
-              const double l5p2 = l5 * l5;
-              const double l7p2 = l7 * l7;
-              return (6.579736267392905*(-1 - 2*x2 + xi2))/(p2*p3) - (2*d1*(-1 - 2*x2 + xi2))/(p2*p3) + (2*d2*(-1 - 2*x2 + xi2))/(p2*p3) - (4*d11*(x2 - xi2 - 3*x2*xi2 + xi4))/(xi3*p2*p3) + (4*d17*(x2 - xi2 - 3*x2*xi2 + xi4))/(xi3*p2*p3) + (d14*(1 + 2*x2 - xi2 - 2*x))/(p2*p3) + (d21*(1 + 2*x2 - xi2 - 2*x))/(p2*p3) + (2*l1p2*(1 + 2*x2 - xi2 - 2*x))/(p2*p3) - (2*d12*(-1 - 2*x2 + xi2 - 2*x))/(p2*p3) - (2*d15*(-1 - 2*x2 + xi2 - 2*x))/(p2*p3) + (2*d20*(-1 - 2*x2 + xi2 - 2*x))/(p2*p3) + (d5*(-1 - 2*x2 + xi2 - 2*x))/(p2*p3) + (d3*(1 + 2*x2 - xi2 + 2*x))/(p2*p3) + (d6*(1 + 2*x2 - xi2 + 2*x))/(p2*p3) + (2*l2p2*(1 + 2*x2 - xi2 + 2*x))/(p2*p3) - (2*d10*(-1 - 2*x2 + xi2 + 2*x))/(p2*p3) + (2*d19*(-1 - 2*x2 + xi2 + 2*x))/(p2*p3) + (d22*(-1 - 2*x2 + xi2 + 2*x))/(p2*p3) + (d32*(-1 - 2*x2 + xi2 + 2*x))/(p2*p3) + (2*d7*(-1 - 2*x2 + xi2 + 2*x))/(p2*p3) - (2*d9*(-1 - 2*x2 + xi2 + 2*x))/(p2*p3) + (0.5*l5p2*(-4*x2 + 4*xi2 + 12*x2*xi2 + 7*xi3 + 6*x2*xi3 + 4*xi4 + xi5 - 4*xi2*x - 6*xi3*x - 4*xi4*x))/(xi3*p2*p3) + (0.5*l3p2*(4*x2 - 4*xi2 - 12*x2*xi2 + 7*xi3 + 6*x2*xi3 - 4*xi4 + xi5 - 4*xi2*x + 6*xi3*x - 4*xi4*x))/(xi3*p2*p3) + l2*((l3*(-1 - 2*x2 + xi2 - 2*x))/(p2*p3) - (8*(x2 + x))/(p2*p3) - (4*l5*(1 + 2*x2 - xi2 + 2*x))/(p2*p3) + (l7*(1 + 2*x2 - xi2 + 2*x))/(p2*p3)) + l1*((-4*l3*(1 + 2*x2 - xi2 - 2*x))/(p2*p3) + (l7*(1 + 2*x2 - xi2 - 2*x))/(p2*p3) - (8*(x2 - x))/(p2*p3) + (l5*(-1 - 2*x2 + xi2 + 2*x))/(p2*p3)) + (4*(x - xi)*(-xi3 + 4*x + 2*xi2*x - xi))/(xi2*p2*p3) + (8*l4p2*(x + xi2*x))/(p2*p3*xi) + (8*p1*(x + xi2*x))/(p2*p3*xi) - (0.5*d16*(1 + x)*(x - xi))/(p3*(-1 + xi)*xi) + (0.5*d18*(1 + x)*(x - xi))/(p3*(-1 + xi)*xi) - (d26*x*(x - xi))/(xi2*(-1 + xi)*(1 + xi)) - (0.5*d25*(1 + 2*x - xi)*(x + xi))/(p2*xi*(1 + xi)) + (0.5*d28*(1 + 2*x - xi)*(x + xi))/(p2*xi*(1 + xi)) + (0.5*d30*(1 + 2*x - xi)*(x + xi))/(p2*xi*(1 + xi)) + (0.5*d13*(x - xi)*(1 + 2*x + xi))/(p3*(-1 + xi)*xi) - (0.5*d27*(x - xi)*(1 + 2*x + xi))/(p3*(-1 + xi)*xi) - (0.5*d4*(x - xi)*(1 + 2*x + xi))/(p3*(-1 + xi)*xi) + (l7p2*(3*xi3 + 4*x + 4*xi2*x + 5*xi + 2*x2*xi))/(p2*p3*xi) + (0.5*d23*(-2*x2 + 3*xi3 - x - xi2*x - 3*xi - 6*x2*xi - 6*x*xi))/(p2*p3*xi) + (0.5*d8*(-2*x2 + 3*xi3 - x - xi2*x - 3*xi - 6*x2*xi - 6*x*xi))/(p2*p3*xi) + (d29*(x2 - x*xi))/((-1 + xi2)*xi2) + (d31*(x2 - x*xi))/(xi2*(-1 + xi)*(1 + xi)) + (d24*(-x2 + x*xi))/((-1 + xi2)*xi2) - (4*l7*(4*x2 - xi2 + 4*x2*xi2 - 5*xi4 - xi3*x + 3*x*xi))/(xi2*p2*p3) + l4*((4*l5*(-x2 + xi2 + 3*x2*xi2 - xi4))/(xi3*p2*p3) - (8*(-3*x + xi2*x))/(p2*p3*xi) - (8*l6*(-xi3 + x + xi2*x - xi))/(p2*p3*xi) - (8*l7*(xi3 + x + xi2*x + xi))/(p2*p3*xi)) + ln2*((4*l5*(-x2 + xi2 + 3*x2*xi2 - xi4))/(xi3*p2*p3) + (4*l3*(x2 - xi2 - 3*x2*xi2 + xi4))/(xi3*p2*p3) - (8*(-3*x + xi2*x))/(p2*p3*xi) + (16*l4*(x + xi2*x))/(p2*p3*xi) - (8*l6*(-xi3 + x + xi2*x - xi))/(p2*p3*xi) - (8*l7*(xi3 + x + xi2*x + xi))/(p2*p3*xi)) + l5*((-2*l7*(-2*x2 + 2*xi2 + 6*x2*xi2 + xi3 + 2*x2*xi3 - 2*xi4 - xi5 + 2*xi3*x))/(xi3*p2*p3) - (4*l6*(-x2 + xi2 + 3*x2*xi2 + xi3 + xi4 + xi5 - xi2*x - 4*xi3*x - xi4*x))/(xi3*p2*p3) + (2*(4*x2 - xi2 - 5*xi3 + xi2*x + 8*x2*xi - 3*x*xi))/(xi2*p2*(1 + xi))) + l3*((-4*l5*(-1 - 2*x2 + xi2))/(p2*p3) + (4*l4*(x2 - xi2 - 3*x2*xi2 + xi4))/(xi3*p2*p3) + (2*l7*(-2*x2 + 2*xi2 + 6*x2*xi2 - xi3 - 2*x2*xi3 - 2*xi4 + xi5 + 2*xi3*x))/(xi3*p2*p3) + (4*l6*(-x2 + xi2 + 3*x2*xi2 - xi3 + xi4 - xi5 + xi2*x - 4*xi3*x + xi4*x))/(xi3*p2*p3) + (2*(-4*x2 + xi2 - 5*xi3 + xi2*x + 8*x2*xi + 3*x*xi))/(xi2*p3*(-1 + xi)));
-            }
-        }
+      const double x2 = x * x;
+      const double x3 = x * x2;
+      const double x4 = x * x3;
+      const double x5 = pow(x, 5);
+      const double xi2 = xi * xi;
+      const double xi4 = xi2 * xi2;
+      const double l1 = log(1 - (-1 + x)/x);
+      const double l2 = log(1 - x);
+      const double l3 = log(x);
+      const double l4 = log(1 + x);
+      const double l5 = log(1 - x/(-1 + x));
+      const double l6 = log(1 - 1/(1 + x));
+      const double l7 = log(1 - x/(1 + x));
+      const double d1 = dilog((-1 + x)/x);
+      const double d2 = dilog(x);
+      const double d3 = dilog(x/(-1 + x));
+      const double d4 = dilog(1/(1 + x));
+      const double d5 = dilog(x/(1 + x));
+      const double l2p2 = l2 * l2;
+      const double l3p2 = l3 * l3;
+      return -4.710131866303548 - 2*d1 + 4*d2 + 2*d3 - 4*d4 + 4*d5 + 4*l3 + 2*l2*l3 - 4*l3*l4 - 3*l2p2 - 5*l3p2 - 90.30915262149598*x2 - 4*d1*x2 + 8*d2*x2 + 4*d3*x2 - 8*d4*x2 + 8*d5*x2 + 16*l2*x2 + 58.666666666666664*l3*x2 + 4*l2*l3*x2 - 8*l3*l4*x2 - 6*l2p2*x2 - 2*l3p2*x2 + 20.84542368925201*xi2 - 2*d1*xi2 + 4*d2*xi2 + 2*d3*xi2 - 4*d4*xi2 + 4*d5*xi2 + 2*l1*xi2 - 2*l2*xi2 - 18.666666666666668*l3*xi2 + 2*l2*l3*xi2 + 2*l4*xi2 - 4*l3*l4*xi2 + 2*l5*xi2 - 2*l6*xi2 + 4*l7*xi2 - 3*l2p2*xi2 - 13*l3p2*xi2 - (2*xi2)/x2 + (l1*xi2)/x2 + (l2*xi2)/x2 + (2.3333333333333335*l3*xi2)/x2 + (2*l4*xi2)/x2 + (l5*xi2)/x2 + (2*l7*xi2)/x2 - 175.7116385763253*x2*xi2 - 8*d1*x2*xi2 + 16*d2*x2*xi2 + 8*d3*x2*xi2 - 16*d4*x2*xi2 + 16*d5*x2*xi2 + 24*l2*x2*xi2 + 126.13333333333334*l3*x2*xi2 + 8*l2*l3*x2*xi2 - 4*l4*x2*xi2 - 16*l3*l4*x2*xi2 - 4*l6*x2*xi2 - 12*l2p2*x2*xi2 - 4*l3p2*x2*xi2 + (2.2044444444444444*xi2)/x3 + 44.20542368925201*xi4 - 2*d1*xi4 + 4*d2*xi4 + 2*d3*xi4 - 4*d4*xi4 + 4*d5*xi4 + 4*l1*xi4 - 2*l2*xi4 - 43.13333333333333*l3*xi4 + 2*l2*l3*xi4 + 5*l4*xi4 - 4*l3*l4*xi4 + 4*l5*xi4 - 3*l6*xi4 + 8*l7*xi4 - 3*l2p2*xi4 - 21*l3p2*xi4 + (3.6666666666666665*xi4)/x2 + (2*l1*xi4)/x2 + (2*l2*xi4)/x2 + (6*l3*xi4)/x2 + (4*l4*xi4)/x2 + (2*l5*xi4)/x2 + (4*l7*xi4)/x2 - 280.27537414965985*x2*xi4 - 12*d1*x2*xi4 + 24*d2*x2*xi4 + 12*d3*x2*xi4 - 24*d4*x2*xi4 + 24*d5*x2*xi4 + 28*l2*x2*xi4 + 198.9142857142857*l3*x2*xi4 + 12*l2*l3*x2*xi4 - 10*l4*x2*xi4 - 24*l3*l4*x2*xi4 - 10*l6*x2*xi4 - 18*l2p2*x2*xi4 - 6*l3p2*x2*xi4 + 2*Pi2*x2*xi4 - (2.382222222222222*xi4)/x3 - (l1*xi4)/x3 - (l2*xi4)/x3 - (2.3333333333333335*l3*xi4)/x3 + (2*l4*xi4)/x3 - (l5*xi4)/x3 + (2*l7*xi4)/x3 - (0.9333333333333333*xi4)/x4 + (0.5*l1*xi4)/x4 + (0.5*l2*xi4)/x4 + (0.9*l3*xi4)/x4 + (l4*xi4)/x4 + (0.5*l5*xi4)/x4 + (l7*xi4)/x4 + (1.0753741496598639*xi4)/x5 + 8.88888888888889/x - (20.88888888888889*xi2)/x - (2*l1*xi2)/x - (2*l2*xi2)/x - (10*l3*xi2)/x + (4*l4*xi2)/x - (2*l5*xi2)/x + (4*l7*xi2)/x - (46.666666666666664*xi4)/x - (4*l1*xi4)/x - (4*l2*xi4)/x - (20*l3*xi4)/x + (8*l4*xi4)/x - (4*l5*xi4)/x + (8*l7*xi4)/x + 93.4202637326071*x + 4*d1*x - 8*d2*x - 4*d3*x - 8*d4*x + 8*d5*x - 16*l2*x + 32*l3*x - 4*l2*l3*x - 8*l3*l4*x + 6*l2p2*x - 6*l3p2*x + 178.8405274652142*xi2*x + 8*d1*xi2*x - 16*d2*xi2*x - 8*d3*xi2*x - 16*d4*xi2*x + 16*d5*xi2*x - 24*l2*xi2*x + 62.666666666666664*l3*xi2*x - 8*l2*l3*xi2*x - 4*l4*xi2*x - 16*l3*l4*xi2*x - 4*l6*xi2*x + 12*l2p2*xi2*x - 12*l3p2*xi2*x + 280.93333333333334*xi4*x + 12*d1*xi4*x - 24*d2*xi4*x - 12*d3*xi4*x - 24*d4*xi4*x + 24*d5*xi4*x - 28*l2*xi4*x + 91.6*l3*xi4*x - 12*l2*l3*xi4*x - 10*l4*xi4*x - 24*l3*l4*xi4*x - 10*l6*xi4*x + 18*l2p2*xi4*x - 18*l3p2*xi4*x - 2*Pi2*xi4*x;
     }
 
-    double Pgpd1gq_CF2(double const& x, double const& xi)
+    double Pgpd1gq_CF2_small(double const& x, double const& xi)
     {
-      if (x < 0)
-        return - Pgpd1gq_CF2(- x, xi);
-      if (x == 0)
-        return 0;
-      if (xi < 1)
-        {
-          if (x >= 1)
-            return 0;
-          if (x > xi && xi < 1e-2 && xi < 1e-2 * x)
-            {
-              // small-xi series (to xi^4) at fixed x
-              const double x2 = x * x;
-              const double x3 = x * x2;
-              const double x4 = x * x3;
-              const double xi2 = xi * xi;
-              const double xi4 = xi2 * xi2;
-              const double l1 = log(1 - x);
-              const double l2 = log(x);
-              const double l1p2 = l1 * l1;
-              const double l2p2 = l2 * l2;
-              return -10 + 24*l1 + 8*l2 + 8*l1p2 - 4*l2p2 - 6*xi2 + 32*l1*xi2 - 4*l2*xi2 + 8*l1p2*xi2 - 4*l2p2*xi2 + (2.6666666666666665*xi2)/x2 - (1.3333333333333333*l2*xi2)/x2 - 3.6666666666666665*xi4 + 36*l1*xi4 - 8.666666666666666*l2*xi4 + 8*l1p2*xi4 - 4*l2p2*xi4 + (0.6666666666666666*xi4)/x2 - (1.3333333333333333*l2*xi4)/x2 - (0.3333333333333333*l2*xi4)/x3 + (0.7333333333333333*xi4)/x4 - (0.13333333333333333*l2*xi4)/x4 - (24*l1)/x - (8*l1p2)/x + (9*xi2)/x - (12*l1*xi2)/x + (12*l2*xi2)/x - (4*l1p2*xi2)/x + (2*l2p2*xi2)/x + (16.333333333333332*xi4)/x - (12*l1*xi4)/x + (15.333333333333334*l2*xi4)/x - (4*l1p2*xi4)/x + (2*l2p2*xi4)/x - 14*x - 20*l1*x + 14*l2*x - 4*l1p2*x + 2*l2p2*x - 19.666666666666668*xi2*x - 24*l1*xi2*x + 17.333333333333332*l2*xi2*x - 4*l1p2*xi2*x + 2*l2p2*xi2*x - 22.733333333333334*xi4*x - 26*l1*xi4*x + 19.133333333333333*l2*xi4*x - 4*l1p2*xi4*x + 2*l2p2*xi4*x;
-            }
-          else if (x > xi)
-            {
-              const double x2 = x * x;
-              const double xi2 = xi * xi;
-              const double xi3 = xi * xi2;
-              const double p1 = pow(x + xi, 2);
-              const double p2 = pow(x - xi, 2);
-              const double l1 = log(1 - x);
-              const double l2 = log(1 - xi);
-              const double l3 = log(x - xi);
-              const double l4 = log(1 + xi);
-              const double l5 = log(x + xi);
-              const double l1p2 = l1 * l1;
-              const double l2p2 = l2 * l2;
-              const double l3p2 = l3 * l3;
-              const double l4p2 = l4 * l4;
-              const double l5p2 = l5 * l5;
-              return -((l3p2*p2)/(x*(-1 + xi)*xi)) + (4*l1p2*(2 + x2 - xi2 - 2*x))/(x*(-1 + xi)*(1 + xi)) + (12*(x2 - 2*xi2 + x))/(x*(-1 + xi)*(1 + xi)) - (l5p2*p1)/(x*xi*(1 + xi)) + (l5*(-x2 - 5*xi2 - xi3 - 6*xi2*x - 5*x2*xi - 6*x*xi))/(x*(-1 + xi)*xi*(1 + xi)) + (l3*(x2 + 5*xi2 - xi3 + 6*xi2*x - 5*x2*xi - 6*x*xi))/(x*(-1 + xi)*xi*(1 + xi)) + (l4p2*(x2 - 3*xi2 + 4*xi - 2*x*xi))/(x*(-1 + xi)*xi) + (l2p2*(x2 - 3*xi2 - 4*xi + 2*x*xi))/(x*xi*(1 + xi)) + l1*((4*(6 + 5*x2 - 5*xi2 - 6*x))/(x*(-1 + xi)*(1 + xi)) - (4*l2*(2 + x2 - xi2 - 2*x))/(x*(-1 + xi)*(1 + xi)) - (4*l4*(2 + x2 - xi2 - 2*x))/(x*(-1 + xi)*(1 + xi))) + l2*((2*l3*p2)/(x*(-1 + xi)*xi) + (-x2 - 5*xi2 + 11*xi3 - 6*xi2*x - 12*xi - 5*x2*xi + 18*x*xi)/(x*(-1 + xi)*xi*(1 + xi))) + l4*((2*l5*p1)/(x*xi*(1 + xi)) + (x2 + 5*xi2 + 11*xi3 + 6*xi2*x - 12*xi - 5*x2*xi + 18*x*xi)/(x*(-1 + xi)*xi*(1 + xi)));
-            }
-          else
-            {
-              const double ln2 = log(2.);
-              const double p1 = ln2 * ln2;
-              const double x2 = x * x;
-              const double xi2 = xi * xi;
-              const double xi3 = xi * xi2;
-              const double p2 = pow(x + xi, 2);
-              const double p3 = pow(x - xi, 2);
-              const double l1 = log(1 - x);
-              const double l2 = log(1 + x);
-              const double l3 = log(xi);
-              const double l4 = log(1 + xi);
-              const double l5 = log(-x + xi);
-              const double l6 = log(x + xi);
-              const double l1p2 = l1 * l1;
-              const double l2p2 = l2 * l2;
-              const double l3p2 = l3 * l3;
-              const double l4p2 = l4 * l4;
-              const double l5p2 = l5 * l5;
-              const double l6p2 = l6 * l6;
-              return -((l6p2*p2)/(x*(-1 + xi)*xi)) - (l5p2*p3)/(x*(-1 + xi)*xi) + (2*l1p2*(2 + x2 - xi2 - 2*x))/(x*(-1 + xi)*(1 + xi)) + (2*l2p2*(2 + x2 - xi2 + 2*x))/(x*(-1 + xi)*(1 + xi)) + (12*(x2 - 2*xi2))/(x*xi*(1 + xi)) - (4*l3p2*(x2 + xi2))/(x*(-1 + xi)*xi*(1 + xi)) - (4*p1*(x2 + xi2))/(x*(-1 + xi)*xi*(1 + xi)) + (2*l4p2*(x2 - 3*xi2 + 4*xi))/(x*(-1 + xi)*xi) + (l6*(-5*x2 - xi2 - 6*x*xi))/(x*(-1 + xi)*xi) + (l5*(-5*x2 - xi2 + 6*x*xi))/(x*(-1 + xi)*xi) + l1*((2*(6 + 5*x2 - 5*xi2 - 6*x))/(x*(-1 + xi)*(1 + xi)) - (4*l4*(2 + x2 - xi2 - 2*x))/(x*(-1 + xi)*(1 + xi))) + l2*((-4*l4*(2 + x2 - xi2 + 2*x))/(x*(-1 + xi)*(1 + xi)) + (2*(6 + 5*x2 - 5*xi2 + 6*x))/(x*(-1 + xi)*(1 + xi))) + l3*((8*(x2 - xi2))/(x*(-1 + xi)*xi*(1 + xi)) + (4*l6*p2)/(x*(-1 + xi)*xi*(1 + xi)) + (4*l5*p3)/(x*(-1 + xi)*xi*(1 + xi))) + ln2*((8*(x2 - xi2))/(x*(-1 + xi)*xi*(1 + xi)) - (8*l3*(x2 + xi2))/(x*(-1 + xi)*xi*(1 + xi)) + (4*l6*p2)/(x*(-1 + xi)*xi*(1 + xi)) + (4*l5*p3)/(x*(-1 + xi)*xi*(1 + xi))) + l4*((2*l6*p2)/(x*xi*(1 + xi)) + (2*l5*p3)/(x*xi*(1 + xi)) - (2*(-x2 - 5*xi2 - 11*xi3 + 12*xi + 5*x2*xi))/(x*(-1 + xi)*xi*(1 + xi)));
-            }
-        }
-      else
-        {
-          if (x >= xi)
-            return 0;
-          if (x < 1)
-            {
-              const double ln2 = log(2.);
-              const double p1 = ln2 * ln2;
-              const double x2 = x * x;
-              const double xi2 = xi * xi;
-              const double xi3 = xi * xi2;
-              const double p2 = pow(x + xi, 2);
-              const double p3 = pow(x - xi, 2);
-              const double l1 = log(1 - x);
-              const double l2 = log(1 + x);
-              const double l3 = log(xi);
-              const double l4 = log(1 + xi);
-              const double l5 = log(-x + xi);
-              const double l6 = log(x + xi);
-              const double l1p2 = l1 * l1;
-              const double l2p2 = l2 * l2;
-              const double l3p2 = l3 * l3;
-              const double l4p2 = l4 * l4;
-              const double l5p2 = l5 * l5;
-              const double l6p2 = l6 * l6;
-              return -((l6p2*p2)/(x*(-1 + xi)*xi)) - (l5p2*p3)/(x*(-1 + xi)*xi) + (2*l1p2*(2 + x2 - xi2 - 2*x))/(x*(-1 + xi)*(1 + xi)) + (2*l2p2*(2 + x2 - xi2 + 2*x))/(x*(-1 + xi)*(1 + xi)) + (12*(x2 - 2*xi2))/(x*xi*(1 + xi)) - (4*l3p2*(x2 + xi2))/(x*(-1 + xi)*xi*(1 + xi)) - (4*p1*(x2 + xi2))/(x*(-1 + xi)*xi*(1 + xi)) + (2*l4p2*(x2 - 3*xi2 + 4*xi))/(x*(-1 + xi)*xi) + (l6*(-5*x2 - xi2 - 6*x*xi))/(x*(-1 + xi)*xi) + (l5*(-5*x2 - xi2 + 6*x*xi))/(x*(-1 + xi)*xi) + l1*((2*(6 + 5*x2 - 5*xi2 - 6*x))/(x*(-1 + xi)*(1 + xi)) - (4*l4*(2 + x2 - xi2 - 2*x))/(x*(-1 + xi)*(1 + xi))) + l2*((-4*l4*(2 + x2 - xi2 + 2*x))/(x*(-1 + xi)*(1 + xi)) + (2*(6 + 5*x2 - 5*xi2 + 6*x))/(x*(-1 + xi)*(1 + xi))) + l3*((8*(x2 - xi2))/(x*(-1 + xi)*xi*(1 + xi)) + (4*l6*p2)/(x*(-1 + xi)*xi*(1 + xi)) + (4*l5*p3)/(x*(-1 + xi)*xi*(1 + xi))) + ln2*((8*(x2 - xi2))/(x*(-1 + xi)*xi*(1 + xi)) - (8*l3*(x2 + xi2))/(x*(-1 + xi)*xi*(1 + xi)) + (4*l6*p2)/(x*(-1 + xi)*xi*(1 + xi)) + (4*l5*p3)/(x*(-1 + xi)*xi*(1 + xi))) + l4*((2*l6*p2)/(x*xi*(1 + xi)) + (2*l5*p3)/(x*xi*(1 + xi)) - (2*(-x2 - 5*xi2 - 11*xi3 + 12*xi + 5*x2*xi))/(x*(-1 + xi)*xi*(1 + xi)));
-            }
-          else
-            {
-              const double ln2 = log(2.);
-              const double p1 = ln2 * ln2;
-              const double x2 = x * x;
-              const double xi2 = xi * xi;
-              const double xi3 = xi * xi2;
-              const double p2 = pow(x + xi, 2);
-              const double p3 = pow(x - xi, 2);
-              const double l1 = log(-1 + x);
-              const double l2 = log(1 + x);
-              const double l3 = log(-1 + xi);
-              const double l4 = log(xi);
-              const double l5 = log(1 + xi);
-              const double l6 = log(-x + xi);
-              const double l7 = log(x + xi);
-              const double l1p2 = l1 * l1;
-              const double l2p2 = l2 * l2;
-              const double l3p2 = l3 * l3;
-              const double l4p2 = l4 * l4;
-              const double l5p2 = l5 * l5;
-              const double l7p2 = l7 * l7;
-              return (-2*l1p2*(2 + x2 - xi2 - 2*x))/(x*(-1 + xi)*(1 + xi)) + (2*l2p2*(2 + x2 - xi2 + 2*x))/(x*(-1 + xi)*(1 + xi)) - (4*l7*(x2 - xi2))/(x*(-1 + xi)*xi*(1 + xi)) - (4*l4p2*(x2 + xi2))/(x*(-1 + xi)*xi*(1 + xi)) - (4*p1*(x2 + xi2))/(x*(-1 + xi)*xi*(1 + xi)) - (2*l7p2*p2)/(x*(-1 + xi)*xi*(1 + xi)) - (12*(x - xi)*(x + 2*xi))/(x*(-1 + xi)*xi*(1 + xi)) - (6*l6*(x2 + xi2 - 2*x*xi))/(x*(-1 + xi)*xi*(1 + xi)) + (l3p2*(-x2 + 3*xi2 + 4*xi - 2*x*xi))/(x*xi*(1 + xi)) + (l5p2*(x2 - 3*xi2 + 4*xi + 2*x*xi))/(x*(-1 + xi)*xi) + l1*((-2*(6 + 5*x2 - 5*xi2 - 6*x))/(x*(-1 + xi)*(1 + xi)) + (4*l3*(2 + x2 - xi2 - 2*x))/(x*(-1 + xi)*(1 + xi))) + l2*((-4*l5*(2 + x2 - xi2 + 2*x))/(x*(-1 + xi)*(1 + xi)) + (2*(6 + 5*x2 - 5*xi2 + 6*x))/(x*(-1 + xi)*(1 + xi))) + l4*((8*(x2 - xi2))/(x*(-1 + xi)*xi*(1 + xi)) + (4*l7*p2)/(x*(-1 + xi)*xi*(1 + xi)) + (4*l6*p3)/(x*(-1 + xi)*xi*(1 + xi))) + ln2*((8*(x2 - xi2))/(x*(-1 + xi)*xi*(1 + xi)) - (8*l4*(x2 + xi2))/(x*(-1 + xi)*xi*(1 + xi)) + (4*l7*p2)/(x*(-1 + xi)*xi*(1 + xi)) + (4*l6*p3)/(x*(-1 + xi)*xi*(1 + xi))) + l5*((2*l6*p3)/(x*xi*(1 + xi)) + (x2 + 5*xi2 + 11*xi3 - 6*xi2*x - 12*xi - 5*x2*xi - 18*x*xi)/(x*(-1 + xi)*xi*(1 + xi))) + l3*((-2*l6*p3)/(x*(-1 + xi)*xi) + (x2 + 5*xi2 - 11*xi3 + 6*xi2*x + 12*xi + 5*x2*xi - 18*x*xi)/(x*(-1 + xi)*xi*(1 + xi)));
-            }
-        }
+      const double x2 = x * x;
+      const double x3 = x * x2;
+      const double x4 = x * x3;
+      const double xi2 = xi * xi;
+      const double xi4 = xi2 * xi2;
+      const double l1 = log(1 - x);
+      const double l2 = log(x);
+      const double l1p2 = l1 * l1;
+      const double l2p2 = l2 * l2;
+      return -10 + 24*l1 + 8*l2 + 8*l1p2 - 4*l2p2 - 6*xi2 + 32*l1*xi2 - 4*l2*xi2 + 8*l1p2*xi2 - 4*l2p2*xi2 + (2.6666666666666665*xi2)/x2 - (1.3333333333333333*l2*xi2)/x2 - 3.6666666666666665*xi4 + 36*l1*xi4 - 8.666666666666666*l2*xi4 + 8*l1p2*xi4 - 4*l2p2*xi4 + (0.6666666666666666*xi4)/x2 - (1.3333333333333333*l2*xi4)/x2 - (0.3333333333333333*l2*xi4)/x3 + (0.7333333333333333*xi4)/x4 - (0.13333333333333333*l2*xi4)/x4 - (24*l1)/x - (8*l1p2)/x + (9*xi2)/x - (12*l1*xi2)/x + (12*l2*xi2)/x - (4*l1p2*xi2)/x + (2*l2p2*xi2)/x + (16.333333333333332*xi4)/x - (12*l1*xi4)/x + (15.333333333333334*l2*xi4)/x - (4*l1p2*xi4)/x + (2*l2p2*xi4)/x - 14*x - 20*l1*x + 14*l2*x - 4*l1p2*x + 2*l2p2*x - 19.666666666666668*xi2*x - 24*l1*xi2*x + 17.333333333333332*l2*xi2*x - 4*l1p2*xi2*x + 2*l2p2*xi2*x - 22.733333333333334*xi4*x - 26*l1*xi4*x + 19.133333333333333*l2*xi4*x - 4*l1p2*xi4*x + 2*l2p2*xi4*x;
     }
 
-    double Pgpd1gq_CFCA(double const& x, double const& xi)
+    double Pgpd1gq_CFCA_small(double const& x, double const& xi)
     {
-      if (x < 0)
-        return - Pgpd1gq_CFCA(- x, xi);
-      if (x == 0)
-        return 0;
-      if (xi < 1)
-        {
-          if (x >= 1)
-            return 0;
-          if (x > xi && xi < 1e-2 && xi < 1e-2 * x)
-            {
-              // small-xi series (to xi^4) at fixed x
-              const double x2 = x * x;
-              const double x3 = x * x2;
-              const double x4 = x * x3;
-              const double x5 = pow(x, 5);
-              const double xi2 = xi * xi;
-              const double xi4 = xi2 * xi2;
-              const double l1 = log(1 - (-1 + x)/x);
-              const double l2 = log(1 - x);
-              const double l3 = log(x);
-              const double l4 = log(1 + x);
-              const double l5 = log(1 - x/(-1 + x));
-              const double l6 = log(1 - 1/(1 + x));
-              const double l7 = log(1 - x/(1 + x));
-              const double d1 = dilog(1 - x);
-              const double d2 = dilog((-1 + x)/x);
-              const double d3 = dilog(x/(-1 + x));
-              const double d4 = dilog(1/(1 + x));
-              const double d5 = dilog(x/(1 + x));
-              const double l2p2 = l2 * l2;
-              const double l3p2 = l3 * l3;
-              return 28.18365324662316 + 8*d1 + 12*d2 + 4*d3 + 8*d4 - 8*d5 - 29.333333333333332*l2 - 48*l3 + 12*l2*l3 + 8*l3*l4 - 6*l2p2 + 14*l3p2 + 19.555555555555557*x2 - 10.666666666666666*l3*x2 - 10.222222222222221*xi2 + 8*d1*xi2 + 12*d2*xi2 + 4*d3*xi2 + 8*d4*xi2 - 8*d5*xi2 - 29.333333333333332*l2*xi2 - 44*l3*xi2 + 12*l2*l3*xi2 + 4*l4*xi2 + 8*l3*l4*xi2 + 4*l6*xi2 - 6*l2p2*xi2 + 14*l3p2*xi2 + 2*Pi2*xi2 + (2.6666666666666665*xi2)/x2 - (6*l1*xi2)/x2 - (6*l2*xi2)/x2 - (3.3333333333333335*l3*xi2)/x2 - (4*l4*xi2)/x2 + (2*l5*xi2)/x2 - (4*l7*xi2)/x2 + 20.69333333333333*x2*xi2 - 12.8*l3*x2*xi2 + (0.64*xi2)/x3 + (6*l1*xi2)/x3 + (6*l2*xi2)/x3 + (6*l3*xi2)/x3 - (4*l4*xi2)/x3 - (2*l5*xi2)/x3 - (4*l7*xi2)/x3 - 17.14666666666667*xi4 + 8*d1*xi4 + 12*d2*xi4 + 4*d3*xi4 + 8*d4*xi4 - 8*d5*xi4 - 29.333333333333332*l2*xi4 - 43.6*l3*xi4 + 12*l2*l3*xi4 + 6*l4*xi4 + 8*l3*l4*xi4 + 6*l6*xi4 - 6*l2p2*xi4 + 14*l3p2*xi4 + 2*Pi2*xi4 - (1.3333333333333333*xi4)/x2 - (6*l1*xi4)/x2 - (6*l2*xi4)/x2 - (3.3333333333333335*l3*xi4)/x2 - (4*l4*xi4)/x2 + (2*l5*xi4)/x2 - (4*l7*xi4)/x2 + 20.778231292517006*x2*xi4 - 13.714285714285714*l3*x2*xi4 + (0.5777777777777777*xi4)/x3 + (4.5*l1*xi4)/x3 + (4.5*l2*xi4)/x3 + (3.8333333333333335*l3*xi4)/x3 - (3*l4*xi4)/x3 - (1.5*l5*xi4)/x3 - (3*l7*xi4)/x3 + (2.533333333333333*xi4)/x4 - (3*l1*xi4)/x4 - (3*l2*xi4)/x4 - (2.7333333333333334*l3*xi4)/x4 - (2*l4*xi4)/x4 + (l5*xi4)/x4 - (2*l7*xi4)/x4 + (0.23510204081632652*xi4)/x5 + (3*l1*xi4)/x5 + (3*l2*xi4)/x5 + (3*l3*xi4)/x5 - (2*l4*xi4)/x5 - (l5*xi4)/x5 - (2*l7*xi4)/x5 + 4/x - (8*d1)/x - (12*d2)/x - (4*d3)/x + (8*d4)/x - (8*d5)/x + (29.333333333333332*l2)/x - (12*l2*l3)/x + (8*l3*l4)/x + (6*l2p2)/x - (6*l3p2)/x - (2*Pi2)/x - (21.555555555555557*xi2)/x - (4*d1*xi2)/x - (6*d2*xi2)/x - (2*d3*xi2)/x + (4*d4*xi2)/x - (4*d5*xi2)/x + (3*l1*xi2)/x + (9.666666666666666*l2*xi2)/x - (9*l3*xi2)/x - (6*l2*l3*xi2)/x + (2*l4*xi2)/x + (4*l3*l4*xi2)/x - (l5*xi2)/x + (4*l6*xi2)/x - (2*l7*xi2)/x + (3*l2p2*xi2)/x + (l3p2*xi2)/x - (Pi2*xi2)/x - (23.22222222222222*xi4)/x - (4*d1*xi4)/x - (6*d2*xi4)/x - (2*d3*xi4)/x + (4*d4*xi4)/x - (4*d5*xi4)/x + (3*l1*xi4)/x + (9.666666666666666*l2*xi4)/x - (7.666666666666667*l3*xi4)/x - (6*l2*l3*xi4)/x + (2*l4*xi4)/x + (4*l3*l4*xi4)/x - (l5*xi4)/x + (4*l6*xi4)/x - (2*l7*xi4)/x + (3*l2p2*xi4)/x + (l3p2*xi4)/x - (Pi2*xi4)/x + 16.444444444444443*x - 4*d1*x - 6*d2*x - 2*d3*x + 4*d4*x - 4*d5*x + 22.666666666666668*l2*x - 20*l3*x - 6*l2*l3*x + 4*l3*l4*x + 3*l2p2*x + l3p2*x - Pi2*x + 23.11111111111111*xi2*x - 4*d1*xi2*x - 6*d2*xi2*x - 2*d3*xi2*x + 4*d4*xi2*x - 4*d5*xi2*x + 22.666666666666668*l2*xi2*x - 20.666666666666668*l3*xi2*x - 6*l2*l3*xi2*x + 2*l4*xi2*x + 4*l3*l4*xi2*x + 2*l6*xi2*x + 3*l2p2*xi2*x + l3p2*xi2*x - Pi2*xi2*x + 26.91111111111111*xi4*x - 4*d1*xi4*x - 6*d2*xi4*x - 2*d3*xi4*x + 4*d4*xi4*x - 4*d5*xi4*x + 22.666666666666668*l2*xi4*x - 21.266666666666666*l3*xi4*x - 6*l2*l3*xi4*x + 3*l4*xi4*x + 4*l3*l4*xi4*x + 3*l6*xi4*x + 3*l2p2*xi4*x + l3p2*xi4*x - Pi2*xi4*x;
-            }
-          else if (x > xi)
-            {
-              const double ln2 = log(2.);
-              const double x2 = x * x;
-              const double x3 = x * x2;
-              const double xi2 = xi * xi;
-              const double xi3 = xi * xi2;
-              const double xi4 = xi * xi3;
-              const double xi5 = pow(xi, 5);
-              const double l1 = log(1 - x);
-              const double l2 = log(1 + x);
-              const double l3 = log(1 - xi);
-              const double l4 = log(x - xi);
-              const double l5 = log(xi);
-              const double l6 = log(1 + xi);
-              const double l7 = log(x + xi);
-              const double d1 = dilog(0);
-              const double d2 = dilog(1);
-              const double d3 = dilog(1/(1 - (-1 + xi)/(-1 + x)));
-              const double d4 = dilog((1 - xi)/(1 + x));
-              const double d5 = dilog((-1 + x)/(x - xi));
-              const double d6 = dilog((x - xi)/(-1 + x));
-              const double d7 = dilog((x - xi)/(1 + x));
-              const double d8 = dilog((-1 + x)/(-1 + xi));
-              const double d9 = dilog((-1 + xi)/(-1 + x));
-              const double d10 = dilog((0.5*(-1 + xi))/xi);
-              const double d11 = dilog((1 - x)/(1 + xi));
-              const double d12 = dilog((1 + xi)/(1 - x));
-              const double d13 = dilog((1 + xi)/(1 + x));
-              const double d14 = dilog((0.5*(1 + xi))/xi);
-              const double d15 = dilog((-1 + xi)/(-x + xi));
-              const double d16 = dilog((-x + xi)/(-1 + xi));
-              const double d17 = dilog((0.5*(-x + xi))/xi);
-              const double d18 = dilog((-1 + x)/(x + xi));
-              const double d19 = dilog((1 + xi)/(x + xi));
-              const double d20 = dilog((x + xi)/(-1 + x));
-              const double d21 = dilog((x + xi)/(1 + x));
-              const double d22 = dilog((0.5*(x + xi))/xi);
-              const double d23 = dilog((x + xi)/(1 + xi));
-              const double d24 = dilog(1/(1 - (x + xi)/(-1 + x)));
-              const double l1p2 = l1 * l1;
-              const double l3p2 = l3 * l3;
-              const double l4p2 = l4 * l4;
-              const double l6p2 = l6 * l6;
-              const double l7p2 = l7 * l7;
-              return (4*d10*(x2 - 3*xi2 - x2*xi2 + xi4))/(xi3*(-1 + xi)*(1 + xi)) - (4*d14*(x2 - 3*xi2 - x2*xi2 + xi4))/(xi3*(-1 + xi)*(1 + xi)) - (4*d17*(x2 - 3*xi2 - x2*xi2 + xi4))/(xi3*(-1 + xi)*(1 + xi)) + (4*d22*(x2 - 3*xi2 - x2*xi2 + xi4))/(xi3*(-1 + xi)*(1 + xi)) + (2*d11*(2 + x2 - xi2 - 2*x))/(x*(-1 + xi)*(1 + xi)) - (2*d15*(2 + x2 - xi2 - 2*x))/(x*(-1 + xi)*(1 + xi)) - (2*d16*(2 + x2 - xi2 - 2*x))/(x*(-1 + xi)*(1 + xi)) + (3*d18*(2 + x2 - xi2 - 2*x))/(x*(-1 + xi)*(1 + xi)) - (2*d19*(2 + x2 - xi2 - 2*x))/(x*(-1 + xi)*(1 + xi)) - (6*d1*(2 + x2 - xi2 - 2*x))/(x*(-1 + xi)*(1 + xi)) + (d20*(2 + x2 - xi2 - 2*x))/(x*(-1 + xi)*(1 + xi)) - (2*d23*(2 + x2 - xi2 - 2*x))/(x*(-1 + xi)*(1 + xi)) + (6*d2*(2 + x2 - xi2 - 2*x))/(x*(-1 + xi)*(1 + xi)) + (d3*(2 + x2 - xi2 - 2*x))/(x*(-1 + xi)*(1 + xi)) + (2*d5*(2 + x2 - xi2 - 2*x))/(x*(-1 + xi)*(1 + xi)) + (d6*(2 + x2 - xi2 - 2*x))/(x*(-1 + xi)*(1 + xi)) + (d8*(2 + x2 - xi2 - 2*x))/(x*(-1 + xi)*(1 + xi)) - (4*l1p2*(2 + x2 - xi2 - 2*x))/(x*(-1 + xi)*(1 + xi)) + (2*Pi2*(2 + x2 - xi2 - 2*x))/(x*(-1 + xi)*(1 + xi)) - (2*d13*(2 + x2 - xi2 + 2*x))/(x*(-1 + xi)*(1 + xi)) + (2*d21*(2 + x2 - xi2 + 2*x))/(x*(-1 + xi)*(1 + xi)) - (2*d4*(2 + x2 - xi2 + 2*x))/(x*(-1 + xi)*(1 + xi)) + (2*d7*(2 + x2 - xi2 + 2*x))/(x*(-1 + xi)*(1 + xi)) + (d12*(-2 - x2 + xi2 + 2*x))/(x*(-1 + xi)*(1 + xi)) + (d24*(-2 - x2 + xi2 + 2*x))/(x*(-1 + xi)*(1 + xi)) + (d9*(-2 - x2 + xi2 + 2*x))/(x*(-1 + xi)*(1 + xi)) - (0.4444444444444444*(-18*x2 + 18*x3 + 89*xi2 + 82*x2*xi2 - 109*xi4 - 62*xi2*x))/(xi2*x*(-1 + xi)*(1 + xi)) + (0.5*l6p2*(4*x3 - 4*x2*xi2 - 4*x3*xi2 - 2*xi3 - 5*x2*xi3 - 4*xi4 - 3*xi5 - 12*xi2*x - 14*xi3*x - 4*xi4*x))/(xi3*x*(-1 + xi)*(1 + xi)) + (0.5*l7p2*(4*x3 - 4*x2*xi2 - 4*x3*xi2 - 6*xi3 - 7*x2*xi3 - 4*xi4 - xi5 - 12*xi2*x - 10*xi3*x - 4*xi4*x))/(xi3*x*(-1 + xi)*(1 + xi)) + (0.5*l3p2*(-4*x3 + 4*x2*xi2 + 4*x3*xi2 - 2*xi3 - 5*x2*xi3 + 4*xi4 - 3*xi5 + 12*xi2*x - 14*xi3*x + 4*xi4*x))/(xi3*x*(-1 + xi)*(1 + xi)) + (0.5*l4p2*(-4*x3 + 4*x2*xi2 + 4*x3*xi2 - 6*xi3 - 7*x2*xi3 + 4*xi4 - xi5 + 12*xi2*x - 10*xi3*x + 4*xi4*x))/(xi3*x*(-1 + xi)*(1 + xi)) + (2*l7*(2*x3 + x2*xi2 + 2*x3*xi2 + 3*x2*xi3 + 5*xi4 + 3*xi5 - 2*xi2*x + 2*xi3*x + 4*xi4*x + 4*x3*xi))/(xi3*x*(-1 + xi)*(1 + xi)) + l5*((4*l6*(x2 - 3*xi2 - x2*xi2 + xi4))/(xi3*(-1 + xi)*(1 + xi)) - (4*l7*(x2 - 3*xi2 - x2*xi2 + xi4))/(xi3*(-1 + xi)*(1 + xi))) + ln2*((-4*l3*(x2 - 3*xi2 - x2*xi2 + xi4))/(xi3*(-1 + xi)*(1 + xi)) + (4*l4*(x2 - 3*xi2 - x2*xi2 + xi4))/(xi3*(-1 + xi)*(1 + xi)) + (4*l6*(x2 - 3*xi2 - x2*xi2 + xi4))/(xi3*(-1 + xi)*(1 + xi)) - (4*l7*(x2 - 3*xi2 - x2*xi2 + xi4))/(xi3*(-1 + xi)*(1 + xi))) + l1*((-1.3333333333333333*(22 + 17*x2 - 17*xi2 - 22*x))/(x*(-1 + xi)*(1 + xi)) + (l3*(2 + x2 - xi2 - 2*x))/(x*(-1 + xi)*(1 + xi)) + (3*l4*(2 + x2 - xi2 - 2*x))/(x*(-1 + xi)*(1 + xi)) + (l6*(2 + x2 - xi2 - 2*x))/(x*(-1 + xi)*(1 + xi)) + (3*l7*(2 + x2 - xi2 - 2*x))/(x*(-1 + xi)*(1 + xi))) + l2*((2*l3*(2 + x2 - xi2 + 2*x))/(x*(-1 + xi)*(1 + xi)) - (2*l4*(2 + x2 - xi2 + 2*x))/(x*(-1 + xi)*(1 + xi)) + (2*l6*(2 + x2 - xi2 + 2*x))/(x*(-1 + xi)*(1 + xi)) - (2*l7*(2 + x2 - xi2 + 2*x))/(x*(-1 + xi)*(1 + xi))) + l4*((4*l5*(x2 - 3*xi2 - x2*xi2 + xi4))/(xi3*(-1 + xi)*(1 + xi)) + (4*l7*(2 + x2 - xi2))/(x*(-1 + xi)*(1 + xi)) + (2*l6*(-2*x3 + 2*x3*xi2 - 2*xi3 - x2*xi3 + xi5 + 6*xi2*x + 2*xi3*x - 2*xi4*x))/(xi3*x*(-1 + xi)*(1 + xi)) - (2*(2*x3 + x2*xi2 + 2*x3*xi2 - 3*x2*xi3 + 5*xi4 - 3*xi5 - 2*xi2*x - 2*xi3*x + 4*xi4*x - 4*x3*xi))/(xi3*x*(-1 + xi)*(1 + xi))) + l3*((-8*l6)/((-1 + xi)*(1 + xi)) - (4*l5*(x2 - 3*xi2 - x2*xi2 + xi4))/(xi3*(-1 + xi)*(1 + xi)) - (2*l7*(-2*x3 + 2*x3*xi2 + 2*xi3 + x2*xi3 - xi5 + 6*xi2*x - 2*xi3*x - 2*xi4*x))/(xi3*x*(-1 + xi)*(1 + xi)) + (0.6666666666666666*(6*x3 + 3*x2*xi2 + 6*x3*xi2 + 22*xi3 + 8*x2*xi3 + 15*xi4 - 26*xi5 - 6*xi2*x - 28*xi3*x + 12*xi4*x - 12*x3*xi))/(xi3*x*(-1 + xi)*(1 + xi)) - (4*l4*(x3 - x2*xi2 - xi4 - 3*xi2*x + xi3*x + x3*xi))/(xi3*x*(1 + xi))) + l6*((4*l7*(-x3 + x2*xi2 + xi4 + 3*xi2*x + xi3*x + x3*xi))/(xi3*x*(-1 + xi)) - (0.6666666666666666*(6*x3 + 3*x2*xi2 + 6*x3*xi2 - 22*xi3 - 8*x2*xi3 + 15*xi4 + 26*xi5 - 6*xi2*x + 28*xi3*x + 12*xi4*x + 12*x3*xi))/(xi3*x*(-1 + xi)*(1 + xi)));
-            }
-          else
-            {
-              const double ln2 = log(2.);
-              const double p1 = ln2 * ln2;
-              const double x2 = x * x;
-              const double x3 = x * x2;
-              const double xi2 = xi * xi;
-              const double xi3 = xi * xi2;
-              const double xi4 = xi * xi3;
-              const double xi5 = pow(xi, 5);
-              const double l1 = log(1 - x);
-              const double l2 = log(1 + x);
-              const double l3 = log(1 - xi);
-              const double l4 = log(xi);
-              const double l5 = log(1 + xi);
-              const double l6 = log(-x + xi);
-              const double l7 = log(x + xi);
-              const double d1 = dilog(0);
-              const double d2 = dilog(1);
-              const double d3 = dilog(1/(1 - (1 - xi)/(1 + x)));
-              const double d4 = dilog(1/(1 - (-1 + x)/(x - xi)));
-              const double d5 = dilog(1/(1 - (-1 + xi)/(-1 + x)));
-              const double d6 = dilog((1 + x)/(1 - xi));
-              const double d7 = dilog((1 - xi)/(1 + x));
-              const double d8 = dilog((1 + x)/(x - xi));
-              const double d9 = dilog((x - xi)/(-1 + x));
-              const double d10 = dilog((x - xi)/(1 + x));
-              const double d11 = dilog((-1 + x)/(-1 + xi));
-              const double d12 = dilog((-1 + xi)/(-1 + x));
-              const double d13 = dilog((-2*xi)/(x - xi));
-              const double d14 = dilog((1 - x)/(1 + xi));
-              const double d15 = dilog((1 + x)/(1 + xi));
-              const double d16 = dilog((1 + xi)/(1 - x));
-              const double d17 = dilog((1 + xi)/(1 + x));
-              const double d18 = dilog(-((1 + xi)/(x - xi)));
-              const double d19 = dilog((2*xi)/(-x + xi));
-              const double d20 = dilog((1 + xi)/(-x + xi));
-              const double d21 = dilog((-x + xi)/(-1 + xi));
-              const double d22 = dilog((0.5*(-x + xi))/xi);
-              const double d23 = dilog((-x + xi)/(1 + xi));
-              const double d24 = dilog((-1 + x)/(x + xi));
-              const double d25 = dilog((x - xi)/(x + xi));
-              const double d26 = dilog((2*xi)/(x + xi));
-              const double d27 = dilog((1 + xi)/(x + xi));
-              const double d28 = dilog((x + xi)/(-1 + x));
-              const double d29 = dilog((x + xi)/(1 + x));
-              const double d30 = dilog((x + xi)/(x - xi));
-              const double d31 = dilog((x + xi)/(-1 + xi));
-              const double d32 = dilog((0.5*(x + xi))/xi);
-              const double d33 = dilog((x + xi)/(1 + xi));
-              const double d34 = dilog(1/(1 - (-1 + xi)/(-x + xi)));
-              const double d35 = dilog(1/(1 - (1 + x)/(x + xi)));
-              const double d36 = dilog(1/(1 - (-1 + xi)/(x + xi)));
-              const double l1p2 = l1 * l1;
-              const double l2p2 = l2 * l2;
-              const double l3p2 = l3 * l3;
-              const double l4p2 = l4 * l4;
-              const double l5p2 = l5 * l5;
-              const double l6p2 = l6 * l6;
-              const double l7p2 = l7 * l7;
-              return (-4*l5p2*(x2 + xi2))/(x*(-1 + xi)*xi) - (4*d22*(x2 - 3*xi2 - x2*xi2 + xi4))/(xi3*(-1 + xi)*(1 + xi)) + (4*d32*(x2 - 3*xi2 - x2*xi2 + xi4))/(xi3*(-1 + xi)*(1 + xi)) + (l3p2*(-2 - x2 + xi2))/(x*(-1 + xi)*(1 + xi)) + (2*d14*(2 + x2 - xi2 - 2*x))/(x*(-1 + xi)*(1 + xi)) - (2*d16*(2 + x2 - xi2 - 2*x))/(x*(-1 + xi)*(1 + xi)) + (2*d24*(2 + x2 - xi2 - 2*x))/(x*(-1 + xi)*(1 + xi)) - (2*d27*(2 + x2 - xi2 - 2*x))/(x*(-1 + xi)*(1 + xi)) + (2*d28*(2 + x2 - xi2 - 2*x))/(x*(-1 + xi)*(1 + xi)) - (2*d33*(2 + x2 - xi2 - 2*x))/(x*(-1 + xi)*(1 + xi)) + (d5*(2 + x2 - xi2 - 2*x))/(x*(-1 + xi)*(1 + xi)) - (2*l1p2*(2 + x2 - xi2 - 2*x))/(x*(-1 + xi)*(1 + xi)) + (d6*(-2 - x2 + xi2 - 2*x))/(x*(-1 + xi)*(1 + xi)) + (d7*(-2 - x2 + xi2 - 2*x))/(x*(-1 + xi)*(1 + xi)) + (2*d10*(2 + x2 - xi2 + 2*x))/(x*(-1 + xi)*(1 + xi)) + (2*d15*(2 + x2 - xi2 + 2*x))/(x*(-1 + xi)*(1 + xi)) - (2*d17*(2 + x2 - xi2 + 2*x))/(x*(-1 + xi)*(1 + xi)) - (2*d23*(2 + x2 - xi2 + 2*x))/(x*(-1 + xi)*(1 + xi)) + (d3*(2 + x2 - xi2 + 2*x))/(x*(-1 + xi)*(1 + xi)) + (2*d8*(2 + x2 - xi2 + 2*x))/(x*(-1 + xi)*(1 + xi)) - (2*l2p2*(2 + x2 - xi2 + 2*x))/(x*(-1 + xi)*(1 + xi)) + (d11*(-2 - x2 + xi2 + 2*x))/(x*(-1 + xi)*(1 + xi)) + (d12*(-2 - x2 + xi2 + 2*x))/(x*(-1 + xi)*(1 + xi)) + (0.5*l7p2*(4*x3 + 12*x2*xi2 - 4*x3*xi2 - 6*xi3 - 7*x2*xi3 + 12*xi4 - xi5 - 12*xi2*x + 26*xi3*x - 4*xi4*x))/(xi3*x*(-1 + xi)*(1 + xi)) + (0.5*l6p2*(-4*x3 + 12*x2*xi2 + 4*x3*xi2 - 6*xi3 - 7*x2*xi3 + 12*xi4 - xi5 + 12*xi2*x - 26*xi3*x + 4*xi4*x))/(xi3*x*(-1 + xi)*(1 + xi)) + (0.5*d29*(1 + x)*(x - xi))/(x*xi*(1 + xi)) - (4*d25*(x2 + xi2))/(x*(-1 + xi)*xi*(1 + xi)) + (4*d26*(x2 + xi2))/(x*(-1 + xi)*xi*(1 + xi)) - (4*d30*(x2 + xi2))/(x*(-1 + xi)*xi*(1 + xi)) + (8*l4p2*(x2 + xi2))/(x*(-1 + xi)*xi*(1 + xi)) + (8*p1*(x2 + xi2))/(x*(-1 + xi)*xi*(1 + xi)) + (d18*(2 + x - xi)*(x + xi))/(x*(-1 + xi)*xi) + (0.5*d9*(-1 + x)*(x + xi))/(x*xi*(1 + xi)) + (d13*(2*x2 + 2*xi2 + 3*xi3 - 6*x - 6*xi - 3*x2*xi))/(x*(-1 + xi)*xi*(1 + xi)) - (2*d1*(-4*x2 - 4*xi2 - 3*xi3 + 6*xi + 3*x2*xi))/(x*(-1 + xi)*xi*(1 + xi)) + (2*d2*(-4*x2 - 4*xi2 - 3*xi3 + 6*xi + 3*x2*xi))/(x*(-1 + xi)*xi*(1 + xi)) + (d19*(2*x2 + 2*xi2 - 3*xi3 + 6*x + 6*xi + 3*x2*xi))/(x*(-1 + xi)*xi*(1 + xi)) + (3.2898681336964524*(-8*x2 - 8*xi2 - 9*xi3 + 18*xi + 9*x2*xi))/(x*(-1 + xi)*xi*(1 + xi)) - (0.4444444444444444*(18*x2 - 89*xi2 - 109*xi3 + 82*x2*xi))/(xi2*x*(1 + xi)) + (0.6666666666666666*l7*(6*x3 + 8*x2*xi2 + 6*x3*xi2 + 9*x2*xi3 - 4*xi4 + 9*xi5 - 6*xi2*x + 16*xi3*x + 12*xi4*x - 12*x3*xi))/(xi3*x*(-1 + xi)*(1 + xi)) + (d20*(-x2 - xi2 + 3*xi3 - 2*x - 6*xi - 3*x2*xi - 6*x*xi))/(x*(-1 + xi)*xi*(1 + xi)) + (0.5*d31*(-x2 + 2*xi2 - x - 3*xi - x*xi))/(x*(-1 + xi)*xi) + (0.5*d34*(x2 - 2*xi2 - x + 3*xi - x*xi))/(x*(-1 + xi)*xi) + (0.5*d4*(x2 - 2*xi2 - x + 3*xi - x*xi))/(x*(-1 + xi)*xi) + (0.5*d21*(-x2 + 2*xi2 + x - 3*xi + x*xi))/(x*(-1 + xi)*xi) + (0.5*d35*(x2 - 2*xi2 + x + 3*xi + x*xi))/(x*(-1 + xi)*xi) + (0.5*d36*(x2 - 2*xi2 + x + 3*xi + x*xi))/(x*(-1 + xi)*xi) + l1*((-0.6666666666666666*(22 + 17*x2 - 17*xi2 - 22*x))/(x*(-1 + xi)*(1 + xi)) + (l3*(2 + x2 - xi2 - 2*x))/(x*(-1 + xi)*(1 + xi)) + (2*l5*(2 + x2 - xi2 - 2*x))/(x*(-1 + xi)*(1 + xi)) + (2*l7*(2 + x2 - xi2 - 2*x))/(x*(-1 + xi)*(1 + xi)) + (l6*(-2 - x2 + xi2 + 2*x))/(x*(-1 + xi)*(1 + xi))) + l2*((l7*(-2 - x2 + xi2 - 2*x))/(x*(-1 + xi)*(1 + xi)) + (l3*(2 + x2 - xi2 + 2*x))/(x*(-1 + xi)*(1 + xi)) + (2*l5*(2 + x2 - xi2 + 2*x))/(x*(-1 + xi)*(1 + xi)) + (2*l6*(2 + x2 - xi2 + 2*x))/(x*(-1 + xi)*(1 + xi)) - (0.6666666666666666*(22 + 17*x2 - 17*xi2 + 22*x))/(x*(-1 + xi)*(1 + xi))) + l4*((4*l7*(-x3 - 2*x2*xi2 + x3*xi2 - 2*xi4 + 3*xi2*x - 8*xi3*x - xi4*x))/(xi3*x*(-1 + xi)*(1 + xi)) - (4*l6*(-x3 + 2*x2*xi2 + x3*xi2 + 2*xi4 + 3*xi2*x - 8*xi3*x - xi4*x))/(xi3*x*(-1 + xi)*(1 + xi)) - (1.3333333333333333*(5*x2 - 19*xi2))/(x*(-1 + xi)*xi*(1 + xi))) + ln2*((4*l7*(-x3 - 2*x2*xi2 + x3*xi2 - 2*xi4 + 3*xi2*x - 8*xi3*x - xi4*x))/(xi3*x*(-1 + xi)*(1 + xi)) - (4*l6*(-x3 + 2*x2*xi2 + x3*xi2 + 2*xi4 + 3*xi2*x - 8*xi3*x - xi4*x))/(xi3*x*(-1 + xi)*(1 + xi)) - (1.3333333333333333*(5*x2 - 19*xi2))/(x*(-1 + xi)*xi*(1 + xi)) + (16*l4*(x2 + xi2))/(x*(-1 + xi)*xi*(1 + xi))) + l6*((4*l7*(-2*x2 - 2*xi2 - xi3 + 2*xi + x2*xi))/(x*(-1 + xi)*xi*(1 + xi)) - (0.6666666666666666*(6*x3 - 8*x2*xi2 + 6*x3*xi2 - 9*x2*xi3 + 4*xi4 - 9*xi5 - 6*xi2*x + 16*xi3*x + 12*xi4*x - 12*x3*xi))/(xi3*x*(-1 + xi)*(1 + xi))) + l5*((1.3333333333333333*(-3*x2 - 15*xi2 - 26*xi3 + 22*xi + 8*x2*xi))/(x*(-1 + xi)*xi*(1 + xi)) + (2*l6*(2*x2 + 2*xi2 + 3*xi3 - 4*xi2*x - 2*xi + x2*xi - 6*x*xi))/(x*(-1 + xi)*xi*(1 + xi)) + (2*l7*(2*x2 + 2*xi2 + 3*xi3 + 4*xi2*x - 2*xi + x2*xi + 6*x*xi))/(x*(-1 + xi)*xi*(1 + xi)));
-            }
-        }
-      else
-        {
-          if (x >= xi)
-            return 0;
-          if (x < 1)
-            {
-              const double ln2 = log(2.);
-              const double p1 = ln2 * ln2;
-              const double x2 = x * x;
-              const double x3 = x * x2;
-              const double xi2 = xi * xi;
-              const double xi3 = xi * xi2;
-              const double xi4 = xi * xi3;
-              const double xi5 = pow(xi, 5);
-              const double l1 = log(1 - x);
-              const double l2 = log(1 + x);
-              const double l3 = log(-1 + xi);
-              const double l4 = log(xi);
-              const double l5 = log(1 + xi);
-              const double l6 = log(-x + xi);
-              const double l7 = log(x + xi);
-              const double d1 = dilog(0);
-              const double d2 = dilog(1);
-              const double d3 = dilog(1/(1 - (1 - xi)/(1 + x)));
-              const double d4 = dilog(1/(1 - (-1 + x)/(x - xi)));
-              const double d5 = dilog(1/(1 - (-1 + xi)/(-1 + x)));
-              const double d6 = dilog((1 + x)/(1 - xi));
-              const double d7 = dilog((1 - xi)/(1 + x));
-              const double d8 = dilog((1 + x)/(x - xi));
-              const double d9 = dilog((x - xi)/(-1 + x));
-              const double d10 = dilog((x - xi)/(1 + x));
-              const double d11 = dilog((-1 + x)/(-1 + xi));
-              const double d12 = dilog((-1 + xi)/(-1 + x));
-              const double d13 = dilog((-2*xi)/(x - xi));
-              const double d14 = dilog((1 - x)/(1 + xi));
-              const double d15 = dilog((1 + x)/(1 + xi));
-              const double d16 = dilog((1 + xi)/(1 - x));
-              const double d17 = dilog((1 + xi)/(1 + x));
-              const double d18 = dilog(-((1 + xi)/(x - xi)));
-              const double d19 = dilog((2*xi)/(-x + xi));
-              const double d20 = dilog((1 + xi)/(-x + xi));
-              const double d21 = dilog((-x + xi)/(-1 + xi));
-              const double d22 = dilog((0.5*(-x + xi))/xi);
-              const double d23 = dilog((-x + xi)/(1 + xi));
-              const double d24 = dilog((-1 + x)/(x + xi));
-              const double d25 = dilog((x - xi)/(x + xi));
-              const double d26 = dilog((2*xi)/(x + xi));
-              const double d27 = dilog((1 + xi)/(x + xi));
-              const double d28 = dilog((x + xi)/(-1 + x));
-              const double d29 = dilog((x + xi)/(1 + x));
-              const double d30 = dilog((x + xi)/(x - xi));
-              const double d31 = dilog((x + xi)/(-1 + xi));
-              const double d32 = dilog((0.5*(x + xi))/xi);
-              const double d33 = dilog((x + xi)/(1 + xi));
-              const double d34 = dilog(1/(1 - (-1 + xi)/(-x + xi)));
-              const double d35 = dilog(1/(1 - (1 + x)/(x + xi)));
-              const double d36 = dilog(1/(1 - (-1 + xi)/(x + xi)));
-              const double l1p2 = l1 * l1;
-              const double l2p2 = l2 * l2;
-              const double l3p2 = l3 * l3;
-              const double l4p2 = l4 * l4;
-              const double l5p2 = l5 * l5;
-              const double l6p2 = l6 * l6;
-              const double l7p2 = l7 * l7;
-              return (-4*l5p2*(x2 + xi2))/(x*(-1 + xi)*xi) - (4*d22*(x2 - 3*xi2 - x2*xi2 + xi4))/(xi3*(-1 + xi)*(1 + xi)) + (4*d32*(x2 - 3*xi2 - x2*xi2 + xi4))/(xi3*(-1 + xi)*(1 + xi)) + (l3p2*(-2 - x2 + xi2))/(x*(-1 + xi)*(1 + xi)) + (2*d14*(2 + x2 - xi2 - 2*x))/(x*(-1 + xi)*(1 + xi)) - (2*d16*(2 + x2 - xi2 - 2*x))/(x*(-1 + xi)*(1 + xi)) + (2*d24*(2 + x2 - xi2 - 2*x))/(x*(-1 + xi)*(1 + xi)) - (2*d27*(2 + x2 - xi2 - 2*x))/(x*(-1 + xi)*(1 + xi)) + (2*d28*(2 + x2 - xi2 - 2*x))/(x*(-1 + xi)*(1 + xi)) - (2*d33*(2 + x2 - xi2 - 2*x))/(x*(-1 + xi)*(1 + xi)) + (d5*(2 + x2 - xi2 - 2*x))/(x*(-1 + xi)*(1 + xi)) - (2*l1p2*(2 + x2 - xi2 - 2*x))/(x*(-1 + xi)*(1 + xi)) + (d6*(-2 - x2 + xi2 - 2*x))/(x*(-1 + xi)*(1 + xi)) + (d7*(-2 - x2 + xi2 - 2*x))/(x*(-1 + xi)*(1 + xi)) + (2*d10*(2 + x2 - xi2 + 2*x))/(x*(-1 + xi)*(1 + xi)) + (2*d15*(2 + x2 - xi2 + 2*x))/(x*(-1 + xi)*(1 + xi)) - (2*d17*(2 + x2 - xi2 + 2*x))/(x*(-1 + xi)*(1 + xi)) - (2*d23*(2 + x2 - xi2 + 2*x))/(x*(-1 + xi)*(1 + xi)) + (d3*(2 + x2 - xi2 + 2*x))/(x*(-1 + xi)*(1 + xi)) + (2*d8*(2 + x2 - xi2 + 2*x))/(x*(-1 + xi)*(1 + xi)) - (2*l2p2*(2 + x2 - xi2 + 2*x))/(x*(-1 + xi)*(1 + xi)) + (d11*(-2 - x2 + xi2 + 2*x))/(x*(-1 + xi)*(1 + xi)) + (d12*(-2 - x2 + xi2 + 2*x))/(x*(-1 + xi)*(1 + xi)) + (0.5*l7p2*(4*x3 + 12*x2*xi2 - 4*x3*xi2 - 6*xi3 - 7*x2*xi3 + 12*xi4 - xi5 - 12*xi2*x + 26*xi3*x - 4*xi4*x))/(xi3*x*(-1 + xi)*(1 + xi)) + (0.5*l6p2*(-4*x3 + 12*x2*xi2 + 4*x3*xi2 - 6*xi3 - 7*x2*xi3 + 12*xi4 - xi5 + 12*xi2*x - 26*xi3*x + 4*xi4*x))/(xi3*x*(-1 + xi)*(1 + xi)) + (0.5*d29*(1 + x)*(x - xi))/(x*xi*(1 + xi)) - (4*d25*(x2 + xi2))/(x*(-1 + xi)*xi*(1 + xi)) + (4*d26*(x2 + xi2))/(x*(-1 + xi)*xi*(1 + xi)) - (4*d30*(x2 + xi2))/(x*(-1 + xi)*xi*(1 + xi)) + (8*l4p2*(x2 + xi2))/(x*(-1 + xi)*xi*(1 + xi)) + (8*p1*(x2 + xi2))/(x*(-1 + xi)*xi*(1 + xi)) + (d18*(2 + x - xi)*(x + xi))/(x*(-1 + xi)*xi) + (0.5*d9*(-1 + x)*(x + xi))/(x*xi*(1 + xi)) + (d13*(2*x2 + 2*xi2 + 3*xi3 - 6*x - 6*xi - 3*x2*xi))/(x*(-1 + xi)*xi*(1 + xi)) + (6.579736267392905*(-4*x2 - 4*xi2 - 3*xi3 + 6*xi + 3*x2*xi))/(x*(-1 + xi)*xi*(1 + xi)) - (2*d1*(-4*x2 - 4*xi2 - 3*xi3 + 6*xi + 3*x2*xi))/(x*(-1 + xi)*xi*(1 + xi)) + (2*d2*(-4*x2 - 4*xi2 - 3*xi3 + 6*xi + 3*x2*xi))/(x*(-1 + xi)*xi*(1 + xi)) + (d19*(2*x2 + 2*xi2 - 3*xi3 + 6*x + 6*xi + 3*x2*xi))/(x*(-1 + xi)*xi*(1 + xi)) - (0.4444444444444444*(18*x2 - 89*xi2 - 109*xi3 + 82*x2*xi))/(xi2*x*(1 + xi)) + (0.6666666666666666*l7*(6*x3 + 8*x2*xi2 + 6*x3*xi2 + 9*x2*xi3 - 4*xi4 + 9*xi5 - 6*xi2*x + 16*xi3*x + 12*xi4*x - 12*x3*xi))/(xi3*x*(-1 + xi)*(1 + xi)) + (d20*(-x2 - xi2 + 3*xi3 - 2*x - 6*xi - 3*x2*xi - 6*x*xi))/(x*(-1 + xi)*xi*(1 + xi)) + (0.5*d31*(-x2 + 2*xi2 - x - 3*xi - x*xi))/(x*(-1 + xi)*xi) + (0.5*d34*(x2 - 2*xi2 - x + 3*xi - x*xi))/(x*(-1 + xi)*xi) + (0.5*d4*(x2 - 2*xi2 - x + 3*xi - x*xi))/(x*(-1 + xi)*xi) + (0.5*d21*(-x2 + 2*xi2 + x - 3*xi + x*xi))/(x*(-1 + xi)*xi) + (0.5*d35*(x2 - 2*xi2 + x + 3*xi + x*xi))/(x*(-1 + xi)*xi) + (0.5*d36*(x2 - 2*xi2 + x + 3*xi + x*xi))/(x*(-1 + xi)*xi) + l1*((-0.6666666666666666*(22 + 17*x2 - 17*xi2 - 22*x))/(x*(-1 + xi)*(1 + xi)) + (l3*(2 + x2 - xi2 - 2*x))/(x*(-1 + xi)*(1 + xi)) + (2*l5*(2 + x2 - xi2 - 2*x))/(x*(-1 + xi)*(1 + xi)) + (2*l7*(2 + x2 - xi2 - 2*x))/(x*(-1 + xi)*(1 + xi)) + (l6*(-2 - x2 + xi2 + 2*x))/(x*(-1 + xi)*(1 + xi))) + l2*((l7*(-2 - x2 + xi2 - 2*x))/(x*(-1 + xi)*(1 + xi)) + (l3*(2 + x2 - xi2 + 2*x))/(x*(-1 + xi)*(1 + xi)) + (2*l5*(2 + x2 - xi2 + 2*x))/(x*(-1 + xi)*(1 + xi)) + (2*l6*(2 + x2 - xi2 + 2*x))/(x*(-1 + xi)*(1 + xi)) - (0.6666666666666666*(22 + 17*x2 - 17*xi2 + 22*x))/(x*(-1 + xi)*(1 + xi))) + l4*((4*l7*(-x3 - 2*x2*xi2 + x3*xi2 - 2*xi4 + 3*xi2*x - 8*xi3*x - xi4*x))/(xi3*x*(-1 + xi)*(1 + xi)) - (4*l6*(-x3 + 2*x2*xi2 + x3*xi2 + 2*xi4 + 3*xi2*x - 8*xi3*x - xi4*x))/(xi3*x*(-1 + xi)*(1 + xi)) - (1.3333333333333333*(5*x2 - 19*xi2))/(x*(-1 + xi)*xi*(1 + xi))) + ln2*((4*l7*(-x3 - 2*x2*xi2 + x3*xi2 - 2*xi4 + 3*xi2*x - 8*xi3*x - xi4*x))/(xi3*x*(-1 + xi)*(1 + xi)) - (4*l6*(-x3 + 2*x2*xi2 + x3*xi2 + 2*xi4 + 3*xi2*x - 8*xi3*x - xi4*x))/(xi3*x*(-1 + xi)*(1 + xi)) - (1.3333333333333333*(5*x2 - 19*xi2))/(x*(-1 + xi)*xi*(1 + xi)) + (16*l4*(x2 + xi2))/(x*(-1 + xi)*xi*(1 + xi))) + l6*((4*l7*(-2*x2 - 2*xi2 - xi3 + 2*xi + x2*xi))/(x*(-1 + xi)*xi*(1 + xi)) - (0.6666666666666666*(6*x3 - 8*x2*xi2 + 6*x3*xi2 - 9*x2*xi3 + 4*xi4 - 9*xi5 - 6*xi2*x + 16*xi3*x + 12*xi4*x - 12*x3*xi))/(xi3*x*(-1 + xi)*(1 + xi))) + l5*((1.3333333333333333*(-3*x2 - 15*xi2 - 26*xi3 + 22*xi + 8*x2*xi))/(x*(-1 + xi)*xi*(1 + xi)) + (2*l6*(2*x2 + 2*xi2 + 3*xi3 - 4*xi2*x - 2*xi + x2*xi - 6*x*xi))/(x*(-1 + xi)*xi*(1 + xi)) + (2*l7*(2*x2 + 2*xi2 + 3*xi3 + 4*xi2*x - 2*xi + x2*xi + 6*x*xi))/(x*(-1 + xi)*xi*(1 + xi)));
-            }
-          else
-            {
-              const double ln2 = log(2.);
-              const double p1 = ln2 * ln2;
-              const double x2 = x * x;
-              const double x3 = x * x2;
-              const double xi2 = xi * xi;
-              const double xi3 = xi * xi2;
-              const double xi4 = xi * xi3;
-              const double xi5 = pow(xi, 5);
-              const double l1 = log(-1 + x);
-              const double l2 = log(1 + x);
-              const double l3 = log(-1 + xi);
-              const double l4 = log(xi);
-              const double l5 = log(1 + xi);
-              const double l6 = log(-x + xi);
-              const double l7 = log(x + xi);
-              const double d1 = dilog(0);
-              const double d2 = dilog(1);
-              const double d3 = dilog(1/(1 - (1 - xi)/(1 + x)));
-              const double d4 = dilog(1/(1 - (-1 + x)/(x - xi)));
-              const double d5 = dilog((1 + x)/(1 - xi));
-              const double d6 = dilog((1 - xi)/(1 + x));
-              const double d7 = dilog((-1 + x)/(x - xi));
-              const double d8 = dilog((1 + x)/(x - xi));
-              const double d9 = dilog((x - xi)/(-1 + x));
-              const double d10 = dilog((-1 + x)/(-1 + xi));
-              const double d11 = dilog((0.5*(-1 + xi))/xi);
-              const double d12 = dilog((-2*xi)/(x - xi));
-              const double d13 = dilog((1 + x)/(1 + xi));
-              const double d14 = dilog((1 + xi)/(1 - x));
-              const double d15 = dilog(-((1 + xi)/(x - xi)));
-              const double d16 = dilog((0.5*(1 + xi))/xi);
-              const double d17 = dilog((-1 + xi)/(-x + xi));
-              const double d18 = dilog((2*xi)/(-x + xi));
-              const double d19 = dilog((1 + xi)/(-x + xi));
-              const double d20 = dilog((-x + xi)/(-1 + xi));
-              const double d21 = dilog((-x + xi)/(1 + xi));
-              const double d22 = dilog((-1 + x)/(x + xi));
-              const double d23 = dilog((x - xi)/(x + xi));
-              const double d24 = dilog((2*xi)/(x + xi));
-              const double d25 = dilog((x + xi)/(-1 + x));
-              const double d26 = dilog((x + xi)/(1 + x));
-              const double d27 = dilog((x + xi)/(x - xi));
-              const double d28 = dilog((x + xi)/(-1 + xi));
-              const double d29 = dilog(1/(1 - (-1 + xi)/(-x + xi)));
-              const double d30 = dilog(1/(1 - (1 + x)/(x + xi)));
-              const double d31 = dilog(1/(1 - (-1 + xi)/(x + xi)));
-              const double d32 = dilog(1/(1 - (x + xi)/(-1 + x)));
-              const double l1p2 = l1 * l1;
-              const double l2p2 = l2 * l2;
-              const double l3p2 = l3 * l3;
-              const double l4p2 = l4 * l4;
-              const double l5p2 = l5 * l5;
-              const double l6p2 = l6 * l6;
-              const double l7p2 = l7 * l7;
-              return (-4*d11*(x2 - 3*xi2 - x2*xi2 + xi4))/(xi3*(-1 + xi)*(1 + xi)) + (4*d16*(x2 - 3*xi2 - x2*xi2 + xi4))/(xi3*(-1 + xi)*(1 + xi)) - (2*d10*(2 + x2 - xi2 - 2*x))/(x*(-1 + xi)*(1 + xi)) + (2*d17*(2 + x2 - xi2 - 2*x))/(x*(-1 + xi)*(1 + xi)) + (d25*(2 + x2 - xi2 - 2*x))/(x*(-1 + xi)*(1 + xi)) + (d32*(2 + x2 - xi2 - 2*x))/(x*(-1 + xi)*(1 + xi)) - (2*d7*(2 + x2 - xi2 - 2*x))/(x*(-1 + xi)*(1 + xi)) + (2*l1p2*(2 + x2 - xi2 - 2*x))/(x*(-1 + xi)*(1 + xi)) + (d5*(-2 - x2 + xi2 - 2*x))/(x*(-1 + xi)*(1 + xi)) + (2*d13*(2 + x2 - xi2 + 2*x))/(x*(-1 + xi)*(1 + xi)) - (2*d21*(2 + x2 - xi2 + 2*x))/(x*(-1 + xi)*(1 + xi)) + (d3*(2 + x2 - xi2 + 2*x))/(x*(-1 + xi)*(1 + xi)) + (d6*(2 + x2 - xi2 + 2*x))/(x*(-1 + xi)*(1 + xi)) + (2*d8*(2 + x2 - xi2 + 2*x))/(x*(-1 + xi)*(1 + xi)) - (2*l2p2*(2 + x2 - xi2 + 2*x))/(x*(-1 + xi)*(1 + xi)) + (d14*(-2 - x2 + xi2 + 2*x))/(x*(-1 + xi)*(1 + xi)) + (d22*(-2 - x2 + xi2 + 2*x))/(x*(-1 + xi)*(1 + xi)) + (0.5*l3p2*(4*x3 - 4*x2*xi2 - 4*x3*xi2 - 2*xi3 + 3*x2*xi3 - 4*xi4 + 5*xi5 - 12*xi2*x + 14*xi3*x - 4*xi4*x))/(xi3*x*(-1 + xi)*(1 + xi)) + (0.5*l5p2*(-4*x3 - 4*x2*xi2 + 4*x3*xi2 + 2*xi3 - 3*x2*xi3 - 4*xi4 - 5*xi5 + 12*xi2*x + 14*xi3*x + 4*xi4*x))/(xi3*x*(-1 + xi)*(1 + xi)) - (4*d23*(x2 + xi2))/(x*(-1 + xi)*xi*(1 + xi)) + (4*d24*(x2 + xi2))/(x*(-1 + xi)*xi*(1 + xi)) - (4*d27*(x2 + xi2))/(x*(-1 + xi)*xi*(1 + xi)) + (8*l4p2*(x2 + xi2))/(x*(-1 + xi)*xi*(1 + xi)) + (8*p1*(x2 + xi2))/(x*(-1 + xi)*xi*(1 + xi)) + (d15*(2 + x - xi)*(x + xi))/(x*(-1 + xi)*xi) - (0.6666666666666666*l7*(24*x3 + 19*xi3 - 10*xi2*x - 5*x2*xi))/(xi2*x*(-1 + xi)*(1 + xi)) + (d12*(2*x2 + 2*xi2 + 3*xi3 - 6*x - 6*xi - 3*x2*xi))/(x*(-1 + xi)*xi*(1 + xi)) + (d18*(2*x2 + 2*xi2 - 3*xi3 + 6*x + 6*xi + 3*x2*xi))/(x*(-1 + xi)*xi*(1 + xi)) + (0.5*d26*(-x2 - xi2 + 4*xi3 - x - xi2*x - 7*xi - 3*x2*xi - 6*x*xi))/(x*(-1 + xi)*xi*(1 + xi)) + (d19*(-x2 - xi2 + 3*xi3 - 2*x - 6*xi - 3*x2*xi - 6*x*xi))/(x*(-1 + xi)*xi*(1 + xi)) + (0.5*d20*(-x2 - xi2 - 2*xi3 + x + xi2*x + 5*xi + 3*x2*xi - 6*x*xi))/(x*(-1 + xi)*xi*(1 + xi)) - (13.15947253478581*(2*x2 + 2*xi2 - 3*x*xi))/(x*(-1 + xi)*xi*(1 + xi)) + (4*d1*(2*x2 + 2*xi2 - 3*x*xi))/(x*(-1 + xi)*xi*(1 + xi)) - (4*d2*(2*x2 + 2*xi2 - 3*x*xi))/(x*(-1 + xi)*xi*(1 + xi)) + (4*l6p2*(x2 + xi2 - 2*x*xi))/(x*(-1 + xi)*xi*(1 + xi)) + (0.5*d28*(-x2 + 2*xi2 - x - 3*xi - x*xi))/(x*(-1 + xi)*xi) + (0.5*d29*(x2 - 2*xi2 - x + 3*xi - x*xi))/(x*(-1 + xi)*xi) + (0.5*d4*(x2 - 2*xi2 - x + 3*xi - x*xi))/(x*(-1 + xi)*xi) + (0.5*d9*(-x2 + 2*xi2 + x - 3*xi + x*xi))/(x*(-1 + xi)*xi) + (0.5*d30*(x2 - 2*xi2 + x + 3*xi + x*xi))/(x*(-1 + xi)*xi) + (0.5*d31*(x2 - 2*xi2 + x + 3*xi + x*xi))/(x*(-1 + xi)*xi) + (2*l7p2*(4*x2 + 4*xi2 + 9*x*xi))/(x*(-1 + xi)*xi*(1 + xi)) + (0.8888888888888888*(x - xi)*(9*x2 + 10*xi2 + 41*x*xi))/(xi2*x*(-1 + xi)*(1 + xi)) + l1*((0.6666666666666666*(22 + 17*x2 - 17*xi2 - 22*x))/(x*(-1 + xi)*(1 + xi)) + (l5*(2 + x2 - xi2 - 2*x))/(x*(-1 + xi)*(1 + xi)) - (4*l6*(2 + x2 - xi2 - 2*x))/(x*(-1 + xi)*(1 + xi)) + (l7*(-2 - x2 + xi2 + 2*x))/(x*(-1 + xi)*(1 + xi))) + l2*((l3*(-2 - x2 + xi2 - 2*x))/(x*(-1 + xi)*(1 + xi)) + (4*l6*(2 + x2 - xi2 + 2*x))/(x*(-1 + xi)*(1 + xi)) + (l7*(2 + x2 - xi2 + 2*x))/(x*(-1 + xi)*(1 + xi)) - (0.6666666666666666*(22 + 17*x2 - 17*xi2 + 22*x))/(x*(-1 + xi)*(1 + xi))) + l3*((8*l5)/((-1 + xi)*(1 + xi)) - (4*l4*(-x2 + 3*xi2 + x2*xi2 - xi4))/(xi3*(-1 + xi)*(1 + xi)) + (2*l7*(-2*x3 + 2*x3*xi2 + 2*xi3 + x2*xi3 - xi5 + 6*xi2*x - 2*xi3*x - 2*xi4*x))/(xi3*x*(-1 + xi)*(1 + xi)) - (0.6666666666666666*(6*x3 + 3*x2*xi2 + 6*x3*xi2 + 22*xi3 + 8*x2*xi3 + 15*xi4 - 26*xi5 - 6*xi2*x - 28*xi3*x + 12*xi4*x - 12*x3*xi))/(xi3*x*(-1 + xi)*(1 + xi)) + (4*l6*(x3 - x2*xi2 - xi4 - 3*xi2*x + xi3*x + x3*xi))/(xi3*x*(1 + xi))) + l5*((-2*l7*(-2*x3 + 2*x3*xi2 + 2*xi3 + x2*xi3 - xi5 + 6*xi2*x + 2*xi3*x - 2*xi4*x))/(xi3*x*(-1 + xi)*(1 + xi)) - (4*l6*(-x3 - x2*xi2 - xi4 + 3*xi2*x + xi3*x + x3*xi))/(xi3*x*(-1 + xi)) + (0.6666666666666666*(6*x3 - 3*x2*xi2 + 6*x3*xi2 + 22*xi3 + 8*x2*xi3 - 15*xi4 - 26*xi5 - 6*xi2*x + 28*xi3*x + 12*xi4*x + 12*x3*xi))/(xi3*x*(-1 + xi)*(1 + xi))) + l6*((-8*l7*(x2 + xi2))/(x*(-1 + xi)*xi*(1 + xi)) + (7.333333333333333*(x2 + xi2 - 2*x*xi))/(x*(-1 + xi)*xi*(1 + xi))) + l4*((4*l5*(-x2 + 3*xi2 + x2*xi2 - xi4))/(xi3*(-1 + xi)*(1 + xi)) - (1.3333333333333333*(5*x2 - 19*xi2))/(x*(-1 + xi)*xi*(1 + xi)) - (8*l6*(x2 + xi2 - 4*x*xi))/(x*(-1 + xi)*xi*(1 + xi)) - (8*l7*(x2 + xi2 + 4*x*xi))/(x*(-1 + xi)*xi*(1 + xi))) + ln2*((-4*l3*(-x2 + 3*xi2 + x2*xi2 - xi4))/(xi3*(-1 + xi)*(1 + xi)) + (4*l5*(-x2 + 3*xi2 + x2*xi2 - xi4))/(xi3*(-1 + xi)*(1 + xi)) - (1.3333333333333333*(5*x2 - 19*xi2))/(x*(-1 + xi)*xi*(1 + xi)) + (16*l4*(x2 + xi2))/(x*(-1 + xi)*xi*(1 + xi)) - (8*l6*(x2 + xi2 - 4*x*xi))/(x*(-1 + xi)*xi*(1 + xi)) - (8*l7*(x2 + xi2 + 4*x*xi))/(x*(-1 + xi)*xi*(1 + xi)));
-            }
-        }
+      const double x2 = x * x;
+      const double x3 = x * x2;
+      const double x4 = x * x3;
+      const double x5 = pow(x, 5);
+      const double xi2 = xi * xi;
+      const double xi4 = xi2 * xi2;
+      const double l1 = log(1 - (-1 + x)/x);
+      const double l2 = log(1 - x);
+      const double l3 = log(x);
+      const double l4 = log(1 + x);
+      const double l5 = log(1 - x/(-1 + x));
+      const double l6 = log(1 - 1/(1 + x));
+      const double l7 = log(1 - x/(1 + x));
+      const double d1 = dilog(1 - x);
+      const double d2 = dilog((-1 + x)/x);
+      const double d3 = dilog(x/(-1 + x));
+      const double d4 = dilog(1/(1 + x));
+      const double d5 = dilog(x/(1 + x));
+      const double l2p2 = l2 * l2;
+      const double l3p2 = l3 * l3;
+      return 28.18365324662316 + 8*d1 + 12*d2 + 4*d3 + 8*d4 - 8*d5 - 29.333333333333332*l2 - 48*l3 + 12*l2*l3 + 8*l3*l4 - 6*l2p2 + 14*l3p2 + 19.555555555555557*x2 - 10.666666666666666*l3*x2 - 10.222222222222221*xi2 + 8*d1*xi2 + 12*d2*xi2 + 4*d3*xi2 + 8*d4*xi2 - 8*d5*xi2 - 29.333333333333332*l2*xi2 - 44*l3*xi2 + 12*l2*l3*xi2 + 4*l4*xi2 + 8*l3*l4*xi2 + 4*l6*xi2 - 6*l2p2*xi2 + 14*l3p2*xi2 + 2*Pi2*xi2 + (2.6666666666666665*xi2)/x2 - (6*l1*xi2)/x2 - (6*l2*xi2)/x2 - (3.3333333333333335*l3*xi2)/x2 - (4*l4*xi2)/x2 + (2*l5*xi2)/x2 - (4*l7*xi2)/x2 + 20.69333333333333*x2*xi2 - 12.8*l3*x2*xi2 + (0.64*xi2)/x3 + (6*l1*xi2)/x3 + (6*l2*xi2)/x3 + (6*l3*xi2)/x3 - (4*l4*xi2)/x3 - (2*l5*xi2)/x3 - (4*l7*xi2)/x3 - 17.14666666666667*xi4 + 8*d1*xi4 + 12*d2*xi4 + 4*d3*xi4 + 8*d4*xi4 - 8*d5*xi4 - 29.333333333333332*l2*xi4 - 43.6*l3*xi4 + 12*l2*l3*xi4 + 6*l4*xi4 + 8*l3*l4*xi4 + 6*l6*xi4 - 6*l2p2*xi4 + 14*l3p2*xi4 + 2*Pi2*xi4 - (1.3333333333333333*xi4)/x2 - (6*l1*xi4)/x2 - (6*l2*xi4)/x2 - (3.3333333333333335*l3*xi4)/x2 - (4*l4*xi4)/x2 + (2*l5*xi4)/x2 - (4*l7*xi4)/x2 + 20.778231292517006*x2*xi4 - 13.714285714285714*l3*x2*xi4 + (0.5777777777777777*xi4)/x3 + (4.5*l1*xi4)/x3 + (4.5*l2*xi4)/x3 + (3.8333333333333335*l3*xi4)/x3 - (3*l4*xi4)/x3 - (1.5*l5*xi4)/x3 - (3*l7*xi4)/x3 + (2.533333333333333*xi4)/x4 - (3*l1*xi4)/x4 - (3*l2*xi4)/x4 - (2.7333333333333334*l3*xi4)/x4 - (2*l4*xi4)/x4 + (l5*xi4)/x4 - (2*l7*xi4)/x4 + (0.23510204081632652*xi4)/x5 + (3*l1*xi4)/x5 + (3*l2*xi4)/x5 + (3*l3*xi4)/x5 - (2*l4*xi4)/x5 - (l5*xi4)/x5 - (2*l7*xi4)/x5 + 4/x - (8*d1)/x - (12*d2)/x - (4*d3)/x + (8*d4)/x - (8*d5)/x + (29.333333333333332*l2)/x - (12*l2*l3)/x + (8*l3*l4)/x + (6*l2p2)/x - (6*l3p2)/x - (2*Pi2)/x - (21.555555555555557*xi2)/x - (4*d1*xi2)/x - (6*d2*xi2)/x - (2*d3*xi2)/x + (4*d4*xi2)/x - (4*d5*xi2)/x + (3*l1*xi2)/x + (9.666666666666666*l2*xi2)/x - (9*l3*xi2)/x - (6*l2*l3*xi2)/x + (2*l4*xi2)/x + (4*l3*l4*xi2)/x - (l5*xi2)/x + (4*l6*xi2)/x - (2*l7*xi2)/x + (3*l2p2*xi2)/x + (l3p2*xi2)/x - (Pi2*xi2)/x - (23.22222222222222*xi4)/x - (4*d1*xi4)/x - (6*d2*xi4)/x - (2*d3*xi4)/x + (4*d4*xi4)/x - (4*d5*xi4)/x + (3*l1*xi4)/x + (9.666666666666666*l2*xi4)/x - (7.666666666666667*l3*xi4)/x - (6*l2*l3*xi4)/x + (2*l4*xi4)/x + (4*l3*l4*xi4)/x - (l5*xi4)/x + (4*l6*xi4)/x - (2*l7*xi4)/x + (3*l2p2*xi4)/x + (l3p2*xi4)/x - (Pi2*xi4)/x + 16.444444444444443*x - 4*d1*x - 6*d2*x - 2*d3*x + 4*d4*x - 4*d5*x + 22.666666666666668*l2*x - 20*l3*x - 6*l2*l3*x + 4*l3*l4*x + 3*l2p2*x + l3p2*x - Pi2*x + 23.11111111111111*xi2*x - 4*d1*xi2*x - 6*d2*xi2*x - 2*d3*xi2*x + 4*d4*xi2*x - 4*d5*xi2*x + 22.666666666666668*l2*xi2*x - 20.666666666666668*l3*xi2*x - 6*l2*l3*xi2*x + 2*l4*xi2*x + 4*l3*l4*xi2*x + 2*l6*xi2*x + 3*l2p2*xi2*x + l3p2*xi2*x - Pi2*xi2*x + 26.91111111111111*xi4*x - 4*d1*xi4*x - 6*d2*xi4*x - 2*d3*xi4*x + 4*d4*xi4*x - 4*d5*xi4*x + 22.666666666666668*l2*xi4*x - 21.266666666666666*l3*xi4*x - 6*l2*l3*xi4*x + 3*l4*xi4*x + 4*l3*l4*xi4*x + 3*l6*xi4*x + 3*l2p2*xi4*x + l3p2*xi4*x - Pi2*xi4*x;
     }
 
-    double Pgpd1gq_CFTFnf(double const& x, double const& xi)
+    double Pgpd1gq_CFTFnf_small(double const& x, double const& xi)
     {
-      if (x < 0)
-        return - Pgpd1gq_CFTFnf(- x, xi);
-      if (x == 0)
-        return 0;
-      if (xi < 1)
-        {
-          if (x >= 1)
-            return 0;
-          if (x > xi && xi < 1e-2 && xi < 1e-2 * x)
-            {
-              // small-xi series (to xi^4) at fixed x
-              const double xi2 = xi * xi;
-              const double xi4 = xi2 * xi2;
-              const double l1 = log(1 - x);
-              return 17.77777777777778 + 10.666666666666666*l1 + 23.11111111111111*xi2 + 10.666666666666666*l1*xi2 + 25.77777777777778*xi4 + 10.666666666666666*l1*xi4 - 17.77777777777778/x - (10.666666666666666*l1)/x - (8.88888888888889*xi2)/x - (5.333333333333333*l1*xi2)/x - (8.88888888888889*xi4)/x - (5.333333333333333*l1*xi4)/x - 14.222222222222221*x - 5.333333333333333*l1*x - 16.88888888888889*xi2*x - 5.333333333333333*l1*xi2*x - 18.22222222222222*xi4*x - 5.333333333333333*l1*xi4*x;
-            }
-          else if (x > xi)
-            {
-              const double x2 = x * x;
-              const double xi2 = xi * xi;
-              const double l1 = log(1 - x);
-              const double l2 = log(1 - xi);
-              const double l3 = log(1 + xi);
-              return (3.5555555555555554*(5 + 4*x2 - 4*xi2 - 5*x))/(x*(-1 + xi)*(1 + xi)) + (5.333333333333333*l1*(2 + x2 - xi2 - 2*x))/(x*(-1 + xi)*(1 + xi)) - (2.6666666666666665*l2*(2 + x2 - xi2 - 2*x))/(x*(-1 + xi)*(1 + xi)) - (2.6666666666666665*l3*(2 + x2 - xi2 - 2*x))/(x*(-1 + xi)*(1 + xi));
-            }
-          else
-            {
-              const double ln2 = log(2.);
-              const double x2 = x * x;
-              const double xi2 = xi * xi;
-              const double p1 = pow(x + xi, 2);
-              const double p2 = pow(x - xi, 2);
-              const double l1 = log(1 - x);
-              const double l2 = log(1 + x);
-              const double l3 = log(xi);
-              const double l4 = log(1 + xi);
-              const double l5 = log(-x + xi);
-              const double l6 = log(x + xi);
-              return (-5.333333333333333*l4*(2 + x2 - xi2))/(x*(-1 + xi)*(1 + xi)) + (2.6666666666666665*l1*(2 + x2 - xi2 - 2*x))/(x*(-1 + xi)*(1 + xi)) + (2.6666666666666665*l2*(2 + x2 - xi2 + 2*x))/(x*(-1 + xi)*(1 + xi)) + (3.5555555555555554*(4*x2 - 4*xi2 - 5*xi))/(x*xi*(1 + xi)) + (5.333333333333333*l3*(x2 + xi2))/(x*(-1 + xi)*xi*(1 + xi)) + (5.333333333333333*ln2*(x2 + xi2))/(x*(-1 + xi)*xi*(1 + xi)) - (2.6666666666666665*l6*p1)/(x*(-1 + xi)*xi*(1 + xi)) - (2.6666666666666665*l5*p2)/(x*(-1 + xi)*xi*(1 + xi));
-            }
-        }
-      else
-        {
-          if (x >= xi)
-            return 0;
-          if (x < 1)
-            {
-              const double ln2 = log(2.);
-              const double x2 = x * x;
-              const double xi2 = xi * xi;
-              const double p1 = pow(x + xi, 2);
-              const double p2 = pow(x - xi, 2);
-              const double l1 = log(1 - x);
-              const double l2 = log(1 + x);
-              const double l3 = log(xi);
-              const double l4 = log(1 + xi);
-              const double l5 = log(-x + xi);
-              const double l6 = log(x + xi);
-              return (-5.333333333333333*l4*(2 + x2 - xi2))/(x*(-1 + xi)*(1 + xi)) + (2.6666666666666665*l1*(2 + x2 - xi2 - 2*x))/(x*(-1 + xi)*(1 + xi)) + (2.6666666666666665*l2*(2 + x2 - xi2 + 2*x))/(x*(-1 + xi)*(1 + xi)) + (3.5555555555555554*(4*x2 - 4*xi2 - 5*xi))/(x*xi*(1 + xi)) + (5.333333333333333*l3*(x2 + xi2))/(x*(-1 + xi)*xi*(1 + xi)) + (5.333333333333333*ln2*(x2 + xi2))/(x*(-1 + xi)*xi*(1 + xi)) - (2.6666666666666665*l6*p1)/(x*(-1 + xi)*xi*(1 + xi)) - (2.6666666666666665*l5*p2)/(x*(-1 + xi)*xi*(1 + xi));
-            }
-          else
-            {
-              const double ln2 = log(2.);
-              const double x2 = x * x;
-              const double xi2 = xi * xi;
-              const double p1 = pow(x + xi, 2);
-              const double p2 = pow(x - xi, 2);
-              const double l1 = log(-1 + x);
-              const double l2 = log(1 + x);
-              const double l3 = log(-1 + xi);
-              const double l4 = log(xi);
-              const double l5 = log(1 + xi);
-              const double l6 = log(-x + xi);
-              const double l7 = log(x + xi);
-              return (-2.6666666666666665*l1*(2 + x2 - xi2 - 2*x))/(x*(-1 + xi)*(1 + xi)) + (2.6666666666666665*l3*(2 + x2 - xi2 - 2*x))/(x*(-1 + xi)*(1 + xi)) + (2.6666666666666665*l2*(2 + x2 - xi2 + 2*x))/(x*(-1 + xi)*(1 + xi)) - (2.6666666666666665*l5*(2 + x2 - xi2 + 2*x))/(x*(-1 + xi)*(1 + xi)) + (5.333333333333333*l4*(x2 + xi2))/(x*(-1 + xi)*xi*(1 + xi)) + (5.333333333333333*ln2*(x2 + xi2))/(x*(-1 + xi)*xi*(1 + xi)) - (2.6666666666666665*l7*p1)/(x*(-1 + xi)*xi*(1 + xi)) - (2.6666666666666665*l6*p2)/(x*(-1 + xi)*xi*(1 + xi)) - (3.5555555555555554*(x - xi)*(4*x - xi))/(x*(-1 + xi)*xi*(1 + xi));
-            }
-        }
+      const double xi2 = xi * xi;
+      const double xi4 = xi2 * xi2;
+      const double l1 = log(1 - x);
+      return 17.77777777777778 + 10.666666666666666*l1 + 23.11111111111111*xi2 + 10.666666666666666*l1*xi2 + 25.77777777777778*xi4 + 10.666666666666666*l1*xi4 - 17.77777777777778/x - (10.666666666666666*l1)/x - (8.88888888888889*xi2)/x - (5.333333333333333*l1*xi2)/x - (8.88888888888889*xi4)/x - (5.333333333333333*l1*xi4)/x - 14.222222222222221*x - 5.333333333333333*l1*x - 16.88888888888889*xi2*x - 5.333333333333333*l1*xi2*x - 18.22222222222222*xi4*x - 5.333333333333333*l1*xi4*x;
     }
 
-    double Pgpd1gg_CA2(double const& x, double const& xi)
+    double Pgpd1gg_CA2_small(double const& x, double const& xi)
     {
-      if (x < 0)
-        return - Pgpd1gg_CA2(- x, xi);
-      if (x == 0)
-        return 0;
-      if (xi < 1)
-        {
-          if (x >= 1)
-            return 0;
-          if (x > xi && xi < 1e-2 && xi < 1e-2 * x)
-            {
-              // small-xi series (to xi^4) at fixed x
-              const double x2 = x * x;
-              const double x3 = x * x2;
-              const double x4 = x * x3;
-              const double x5 = pow(x, 5);
-              const double xi2 = xi * xi;
-              const double xi4 = xi2 * xi2;
-              const double l1 = log(1 - (-1 + x)/x);
-              const double l2 = log(1 - x);
-              const double l3 = log(x);
-              const double l4 = log(1 + x);
-              const double l5 = log(1 - x/(-1 + x));
-              const double l6 = log(1 - 1/(1 + x));
-              const double l7 = log(1 - x/(1 + x));
-              const double d1 = dilog(1 - x);
-              const double d2 = dilog((-1 + x)/x);
-              const double d3 = dilog(x/(-1 + x));
-              const double d4 = dilog(1/(1 + x));
-              const double d5 = dilog(x/(1 + x));
-              const double l2p2 = l2 * l2;
-              const double l3p2 = l3 * l3;
-              return -24.22222222222222/((-1 + x)*(1 + x)) - (8*d1)/((-1 + x)*(1 + x)) - (12*d2)/((-1 + x)*(1 + x)) - (4*d3)/((-1 + x)*(1 + x)) - (8*d4)/((-1 + x)*(1 + x)) + (8*d5)/((-1 + x)*(1 + x)) + (33.333333333333336*l3)/((-1 + x)*(1 + x)) - (12*l2*l3)/((-1 + x)*(1 + x)) - (8*l3*l4)/((-1 + x)*(1 + x)) - (2*l2p2)/((-1 + x)*(1 + x)) - (14*l3p2)/((-1 + x)*(1 + x)) - (2*Pi2)/((-1 + x)*(1 + x)) - (5.555555555555555*x2)/((-1 + x)*(1 + x)) + (8*d1*x2)/((-1 + x)*(1 + x)) + (12*d2*x2)/((-1 + x)*(1 + x)) + (4*d3*x2)/((-1 + x)*(1 + x)) + (8*d4*x2)/((-1 + x)*(1 + x)) - (8*d5*x2)/((-1 + x)*(1 + x)) + (25.333333333333332*l3*x2)/((-1 + x)*(1 + x)) + (12*l2*l3*x2)/((-1 + x)*(1 + x)) + (8*l3*l4*x2)/((-1 + x)*(1 + x)) + (2*l2p2*x2)/((-1 + x)*(1 + x)) + (14*l3p2*x2)/((-1 + x)*(1 + x)) + (2*Pi2*x2)/((-1 + x)*(1 + x)) - (24.22222222222222*x3)/((-1 + x)*(1 + x)) - (8*d1*x3)/((-1 + x)*(1 + x)) - (12*d2*x3)/((-1 + x)*(1 + x)) - (4*d3*x3)/((-1 + x)*(1 + x)) + (8*d4*x3)/((-1 + x)*(1 + x)) - (8*d5*x3)/((-1 + x)*(1 + x)) + (14.666666666666666*l3*x3)/((-1 + x)*(1 + x)) - (12*l2*l3*x3)/((-1 + x)*(1 + x)) + (8*l3*l4*x3)/((-1 + x)*(1 + x)) - (2*l2p2*x3)/((-1 + x)*(1 + x)) + (10*l3p2*x3)/((-1 + x)*(1 + x)) - (2*Pi2*x3)/((-1 + x)*(1 + x)) + (8*d1*x4)/((-1 + x)*(1 + x)) + (12*d2*x4)/((-1 + x)*(1 + x)) + (4*d3*x4)/((-1 + x)*(1 + x)) + (8*d4*x4)/((-1 + x)*(1 + x)) - (8*d5*x4)/((-1 + x)*(1 + x)) - (58.666666666666664*l3*x4)/((-1 + x)*(1 + x)) + (12*l2*l3*x4)/((-1 + x)*(1 + x)) + (8*l3*l4*x4)/((-1 + x)*(1 + x)) + (2*l2p2*x4)/((-1 + x)*(1 + x)) - (2*l3p2*x4)/((-1 + x)*(1 + x)) + (2*Pi2*x4)/((-1 + x)*(1 + x)) - (17.555555555555557*xi2)/((-1 + x)*(1 + x)) - (24*d1*xi2)/((-1 + x)*(1 + x)) - (36*d2*xi2)/((-1 + x)*(1 + x)) - (12*d3*xi2)/((-1 + x)*(1 + x)) - (24*d4*xi2)/((-1 + x)*(1 + x)) + (24*d5*xi2)/((-1 + x)*(1 + x)) - (6*l1*xi2)/((-1 + x)*(1 + x)) - (14*l2*xi2)/((-1 + x)*(1 + x)) + (60.666666666666664*l3*xi2)/((-1 + x)*(1 + x)) - (36*l2*l3*xi2)/((-1 + x)*(1 + x)) - (8*l4*xi2)/((-1 + x)*(1 + x)) - (24*l3*l4*xi2)/((-1 + x)*(1 + x)) + (2*l5*xi2)/((-1 + x)*(1 + x)) - (4*l6*xi2)/((-1 + x)*(1 + x)) - (4*l7*xi2)/((-1 + x)*(1 + x)) - (6*l2p2*xi2)/((-1 + x)*(1 + x)) - (42*l3p2*xi2)/((-1 + x)*(1 + x)) - (6*Pi2*xi2)/((-1 + x)*(1 + x)) - (5.111111111111111*xi2)/(x2*(-1 + x)*(1 + x)) + (6*l1*xi2)/(x2*(-1 + x)*(1 + x)) + (6*l2*xi2)/(x2*(-1 + x)*(1 + x)) + (3.3333333333333335*l3*xi2)/(x2*(-1 + x)*(1 + x)) + (4*l4*xi2)/(x2*(-1 + x)*(1 + x)) - (2*l5*xi2)/(x2*(-1 + x)*(1 + x)) + (4*l7*xi2)/(x2*(-1 + x)*(1 + x)) + (25.973333333333333*x2*xi2)/((-1 + x)*(1 + x)) + (8*d1*x2*xi2)/((-1 + x)*(1 + x)) + (12*d2*x2*xi2)/((-1 + x)*(1 + x)) + (4*d3*x2*xi2)/((-1 + x)*(1 + x)) + (8*d4*x2*xi2)/((-1 + x)*(1 + x)) - (8*d5*x2*xi2)/((-1 + x)*(1 + x)) - (6*l1*x2*xi2)/((-1 + x)*(1 + x)) + (2*l2*x2*xi2)/((-1 + x)*(1 + x)) + (68.13333333333334*l3*x2*xi2)/((-1 + x)*(1 + x)) + (12*l2*l3*x2*xi2)/((-1 + x)*(1 + x)) + (8*l3*l4*x2*xi2)/((-1 + x)*(1 + x)) + (2*l5*x2*xi2)/((-1 + x)*(1 + x)) + (4*l6*x2*xi2)/((-1 + x)*(1 + x)) - (4*l7*x2*xi2)/((-1 + x)*(1 + x)) + (2*l2p2*x2*xi2)/((-1 + x)*(1 + x)) + (46*l3p2*x2*xi2)/((-1 + x)*(1 + x)) + (2*Pi2*x2*xi2)/((-1 + x)*(1 + x)) - (0.64*xi2)/(x3*(-1 + x)*(1 + x)) - (6*l1*xi2)/(x3*(-1 + x)*(1 + x)) - (6*l2*xi2)/(x3*(-1 + x)*(1 + x)) - (6*l3*xi2)/(x3*(-1 + x)*(1 + x)) + (4*l4*xi2)/(x3*(-1 + x)*(1 + x)) + (2*l5*xi2)/(x3*(-1 + x)*(1 + x)) + (4*l7*xi2)/(x3*(-1 + x)*(1 + x)) - (45.55555555555556*x3*xi2)/((-1 + x)*(1 + x)) - (16*d1*x3*xi2)/((-1 + x)*(1 + x)) - (24*d2*x3*xi2)/((-1 + x)*(1 + x)) - (8*d3*x3*xi2)/((-1 + x)*(1 + x)) + (16*d4*x3*xi2)/((-1 + x)*(1 + x)) - (16*d5*x3*xi2)/((-1 + x)*(1 + x)) - (8*l2*x3*xi2)/((-1 + x)*(1 + x)) + (30.666666666666668*l3*x3*xi2)/((-1 + x)*(1 + x)) - (24*l2*l3*x3*xi2)/((-1 + x)*(1 + x)) + (4*l4*x3*xi2)/((-1 + x)*(1 + x)) + (16*l3*l4*x3*xi2)/((-1 + x)*(1 + x)) + (4*l6*x3*xi2)/((-1 + x)*(1 + x)) - (4*l2p2*x3*xi2)/((-1 + x)*(1 + x)) + (20*l3p2*x3*xi2)/((-1 + x)*(1 + x)) - (4*Pi2*x3*xi2)/((-1 + x)*(1 + x)) - (3.3066666666666666*x4*xi2)/((-1 + x)*(1 + x)) + (16*d1*x4*xi2)/((-1 + x)*(1 + x)) + (24*d2*x4*xi2)/((-1 + x)*(1 + x)) + (8*d3*x4*xi2)/((-1 + x)*(1 + x)) + (16*d4*x4*xi2)/((-1 + x)*(1 + x)) - (16*d5*x4*xi2)/((-1 + x)*(1 + x)) + (8*l2*x4*xi2)/((-1 + x)*(1 + x)) - (126.13333333333334*l3*x4*xi2)/((-1 + x)*(1 + x)) + (24*l2*l3*x4*xi2)/((-1 + x)*(1 + x)) + (4*l4*x4*xi2)/((-1 + x)*(1 + x)) + (16*l3*l4*x4*xi2)/((-1 + x)*(1 + x)) + (4*l6*x4*xi2)/((-1 + x)*(1 + x)) + (4*l2p2*x4*xi2)/((-1 + x)*(1 + x)) - (4*l3p2*x4*xi2)/((-1 + x)*(1 + x)) + (4*Pi2*x4*xi2)/((-1 + x)*(1 + x)) - (55.85333333333333*xi4)/((-1 + x)*(1 + x)) - (32*d1*xi4)/((-1 + x)*(1 + x)) - (48*d2*xi4)/((-1 + x)*(1 + x)) - (16*d3*xi4)/((-1 + x)*(1 + x)) - (32*d4*xi4)/((-1 + x)*(1 + x)) + (32*d5*xi4)/((-1 + x)*(1 + x)) - (9*l1*xi4)/((-1 + x)*(1 + x)) - (37*l2*xi4)/((-1 + x)*(1 + x)) + (77.26666666666667*l3*xi4)/((-1 + x)*(1 + x)) - (48*l2*l3*xi4)/((-1 + x)*(1 + x)) - (20*l4*xi4)/((-1 + x)*(1 + x)) - (32*l3*l4*xi4)/((-1 + x)*(1 + x)) + (3*l5*xi4)/((-1 + x)*(1 + x)) - (14*l6*xi4)/((-1 + x)*(1 + x)) - (6*l7*xi4)/((-1 + x)*(1 + x)) - (8*l2p2*xi4)/((-1 + x)*(1 + x)) - (72*l3p2*xi4)/((-1 + x)*(1 + x)) - (8*Pi2*xi4)/((-1 + x)*(1 + x)) + (0.1111111111111111*xi4)/(x2*(-1 + x)*(1 + x)) + (15*l1*xi4)/(x2*(-1 + x)*(1 + x)) + (15*l2*xi4)/(x2*(-1 + x)*(1 + x)) + (7.266666666666667*l3*xi4)/(x2*(-1 + x)*(1 + x)) + (10*l4*xi4)/(x2*(-1 + x)*(1 + x)) - (5*l5*xi4)/(x2*(-1 + x)*(1 + x)) + (10*l7*xi4)/(x2*(-1 + x)*(1 + x)) + (65.36843537414966*x2*xi4)/((-1 + x)*(1 + x)) + (8*d1*x2*xi4)/((-1 + x)*(1 + x)) + (12*d2*x2*xi4)/((-1 + x)*(1 + x)) + (4*d3*x2*xi4)/((-1 + x)*(1 + x)) + (8*d4*x2*xi4)/((-1 + x)*(1 + x)) - (8*d5*x2*xi4)/((-1 + x)*(1 + x)) - (12*l1*x2*xi4)/((-1 + x)*(1 + x)) + (114.64761904761905*l3*x2*xi4)/((-1 + x)*(1 + x)) + (12*l2*l3*x2*xi4)/((-1 + x)*(1 + x)) - (2*l4*x2*xi4)/((-1 + x)*(1 + x)) + (8*l3*l4*x2*xi4)/((-1 + x)*(1 + x)) + (4*l5*x2*xi4)/((-1 + x)*(1 + x)) + (6*l6*x2*xi4)/((-1 + x)*(1 + x)) - (8*l7*x2*xi4)/((-1 + x)*(1 + x)) + (2*l2p2*x2*xi4)/((-1 + x)*(1 + x)) + (78*l3p2*x2*xi4)/((-1 + x)*(1 + x)) + (2*Pi2*x2*xi4)/((-1 + x)*(1 + x)) - (2.747120181405896*xi4)/(x3*(-1 + x)*(1 + x)) - (9*l1*xi4)/(x3*(-1 + x)*(1 + x)) - (9*l2*xi4)/(x3*(-1 + x)*(1 + x)) - (6.333333333333333*l3*xi4)/(x3*(-1 + x)*(1 + x)) + (6*l4*xi4)/(x3*(-1 + x)*(1 + x)) + (3*l5*xi4)/(x3*(-1 + x)*(1 + x)) + (6*l7*xi4)/(x3*(-1 + x)*(1 + x)) - (64.33333333333333*x3*xi4)/((-1 + x)*(1 + x)) - (24*d1*x3*xi4)/((-1 + x)*(1 + x)) - (36*d2*x3*xi4)/((-1 + x)*(1 + x)) - (12*d3*x3*xi4)/((-1 + x)*(1 + x)) + (24*d4*x3*xi4)/((-1 + x)*(1 + x)) - (24*d5*x3*xi4)/((-1 + x)*(1 + x)) - (20*l2*x3*xi4)/((-1 + x)*(1 + x)) + (48.4*l3*x3*xi4)/((-1 + x)*(1 + x)) - (36*l2*l3*x3*xi4)/((-1 + x)*(1 + x)) + (10*l4*x3*xi4)/((-1 + x)*(1 + x)) + (24*l3*l4*x3*xi4)/((-1 + x)*(1 + x)) + (10*l6*x3*xi4)/((-1 + x)*(1 + x)) - (6*l2p2*x3*xi4)/((-1 + x)*(1 + x)) + (30*l3p2*x3*xi4)/((-1 + x)*(1 + x)) - (6*Pi2*x3*xi4)/((-1 + x)*(1 + x)) - (2.7777777777777777*xi4)/(x4*(-1 + x)*(1 + x)) + (3*l1*xi4)/(x4*(-1 + x)*(1 + x)) + (3*l2*xi4)/(x4*(-1 + x)*(1 + x)) + (2.7333333333333334*l3*xi4)/(x4*(-1 + x)*(1 + x)) + (2*l4*xi4)/(x4*(-1 + x)*(1 + x)) - (l5*xi4)/(x4*(-1 + x)*(1 + x)) + (2*l7*xi4)/(x4*(-1 + x)*(1 + x)) - (6.84843537414966*x4*xi4)/((-1 + x)*(1 + x)) + (24*d1*x4*xi4)/((-1 + x)*(1 + x)) + (36*d2*x4*xi4)/((-1 + x)*(1 + x)) + (12*d3*x4*xi4)/((-1 + x)*(1 + x)) + (24*d4*x4*xi4)/((-1 + x)*(1 + x)) - (24*d5*x4*xi4)/((-1 + x)*(1 + x)) + (20*l2*x4*xi4)/((-1 + x)*(1 + x)) - (198.9142857142857*l3*x4*xi4)/((-1 + x)*(1 + x)) + (36*l2*l3*x4*xi4)/((-1 + x)*(1 + x)) + (10*l4*x4*xi4)/((-1 + x)*(1 + x)) + (24*l3*l4*x4*xi4)/((-1 + x)*(1 + x)) + (10*l6*x4*xi4)/((-1 + x)*(1 + x)) + (6*l2p2*x4*xi4)/((-1 + x)*(1 + x)) - (6*l3p2*x4*xi4)/((-1 + x)*(1 + x)) + (6*Pi2*x4*xi4)/((-1 + x)*(1 + x)) - (0.23510204081632652*xi4)/(x5*(-1 + x)*(1 + x)) - (3*l1*xi4)/(x5*(-1 + x)*(1 + x)) - (3*l2*xi4)/(x5*(-1 + x)*(1 + x)) - (3*l3*xi4)/(x5*(-1 + x)*(1 + x)) + (2*l4*xi4)/(x5*(-1 + x)*(1 + x)) + (l5*xi4)/(x5*(-1 + x)*(1 + x)) + (2*l7*xi4)/(x5*(-1 + x)*(1 + x)) + (8*d1)/((-1 + x)*x*(1 + x)) + (12*d2)/((-1 + x)*x*(1 + x)) + (4*d3)/((-1 + x)*x*(1 + x)) - (8*d4)/((-1 + x)*x*(1 + x)) + (8*d5)/((-1 + x)*x*(1 + x)) + (12*l2*l3)/((-1 + x)*x*(1 + x)) - (8*l3*l4)/((-1 + x)*x*(1 + x)) + (2*l2p2)/((-1 + x)*x*(1 + x)) + (6*l3p2)/((-1 + x)*x*(1 + x)) + (2*Pi2)/((-1 + x)*x*(1 + x)) + (23.75111111111111*xi2)/((-1 + x)*x*(1 + x)) + (8*d1*xi2)/((-1 + x)*x*(1 + x)) + (12*d2*xi2)/((-1 + x)*x*(1 + x)) + (4*d3*xi2)/((-1 + x)*x*(1 + x)) - (8*d4*xi2)/((-1 + x)*x*(1 + x)) + (8*d5*xi2)/((-1 + x)*x*(1 + x)) - (6*l1*xi2)/((-1 + x)*x*(1 + x)) + (2*l2*xi2)/((-1 + x)*x*(1 + x)) - (32.666666666666664*l3*xi2)/((-1 + x)*x*(1 + x)) + (12*l2*l3*xi2)/((-1 + x)*x*(1 + x)) - (8*l3*l4*xi2)/((-1 + x)*x*(1 + x)) + (2*l5*xi2)/((-1 + x)*x*(1 + x)) - (4*l6*xi2)/((-1 + x)*x*(1 + x)) + (4*l7*xi2)/((-1 + x)*x*(1 + x)) + (2*l2p2*xi2)/((-1 + x)*x*(1 + x)) - (10*l3p2*xi2)/((-1 + x)*x*(1 + x)) + (2*Pi2*xi2)/((-1 + x)*x*(1 + x)) + (29.204444444444444*xi4)/((-1 + x)*x*(1 + x)) + (16*d1*xi4)/((-1 + x)*x*(1 + x)) + (24*d2*xi4)/((-1 + x)*x*(1 + x)) + (8*d3*xi4)/((-1 + x)*x*(1 + x)) - (16*d4*xi4)/((-1 + x)*x*(1 + x)) + (16*d5*xi4)/((-1 + x)*x*(1 + x)) - (3*l1*xi4)/((-1 + x)*x*(1 + x)) + (9*l2*xi4)/((-1 + x)*x*(1 + x)) - (66.33333333333333*l3*xi4)/((-1 + x)*x*(1 + x)) + (24*l2*l3*xi4)/((-1 + x)*x*(1 + x)) - (4*l4*xi4)/((-1 + x)*x*(1 + x)) - (16*l3*l4*xi4)/((-1 + x)*x*(1 + x)) + (l5*xi4)/((-1 + x)*x*(1 + x)) - (6*l6*xi4)/((-1 + x)*x*(1 + x)) + (2*l7*xi4)/((-1 + x)*x*(1 + x)) + (4*l2p2*xi4)/((-1 + x)*x*(1 + x)) - (20*l3p2*xi4)/((-1 + x)*x*(1 + x)) + (4*Pi2*xi4)/((-1 + x)*x*(1 + x)) - (5.555555555555555*x)/((-1 + x)*(1 + x)) + (8*d1*x)/((-1 + x)*(1 + x)) + (12*d2*x)/((-1 + x)*(1 + x)) + (4*d3*x)/((-1 + x)*(1 + x)) - (8*d4*x)/((-1 + x)*(1 + x)) + (8*d5*x)/((-1 + x)*(1 + x)) - (14.666666666666666*l3*x)/((-1 + x)*(1 + x)) + (12*l2*l3*x)/((-1 + x)*(1 + x)) - (8*l3*l4*x)/((-1 + x)*(1 + x)) + (2*l2p2*x)/((-1 + x)*(1 + x)) - (10*l3p2*x)/((-1 + x)*(1 + x)) + (2*Pi2*x)/((-1 + x)*(1 + x)) + (22.444444444444443*xi2*x)/((-1 + x)*(1 + x)) + (8*d1*xi2*x)/((-1 + x)*(1 + x)) + (12*d2*xi2*x)/((-1 + x)*(1 + x)) + (4*d3*xi2*x)/((-1 + x)*(1 + x)) - (8*d4*xi2*x)/((-1 + x)*(1 + x)) + (8*d5*xi2*x)/((-1 + x)*(1 + x)) + (6*l1*xi2*x)/((-1 + x)*(1 + x)) + (14*l2*xi2*x)/((-1 + x)*(1 + x)) + (6*l3*xi2*x)/((-1 + x)*(1 + x)) + (12*l2*l3*xi2*x)/((-1 + x)*(1 + x)) - (8*l4*xi2*x)/((-1 + x)*(1 + x)) - (8*l3*l4*xi2*x)/((-1 + x)*(1 + x)) - (2*l5*xi2*x)/((-1 + x)*(1 + x)) - (4*l6*xi2*x)/((-1 + x)*(1 + x)) - (4*l7*xi2*x)/((-1 + x)*(1 + x)) + (2*l2p2*xi2*x)/((-1 + x)*(1 + x)) - (10*l3p2*xi2*x)/((-1 + x)*(1 + x)) + (2*Pi2*xi2*x)/((-1 + x)*(1 + x)) + (38.111111111111114*xi4*x)/((-1 + x)*(1 + x)) + (8*d1*xi4*x)/((-1 + x)*(1 + x)) + (12*d2*xi4*x)/((-1 + x)*(1 + x)) + (4*d3*xi4*x)/((-1 + x)*(1 + x)) - (8*d4*xi4*x)/((-1 + x)*(1 + x)) + (8*d5*xi4*x)/((-1 + x)*(1 + x)) + (12*l1*xi4*x)/((-1 + x)*(1 + x)) + (24*l2*xi4*x)/((-1 + x)*(1 + x)) + (26.266666666666666*l3*xi4*x)/((-1 + x)*(1 + x)) + (12*l2*l3*xi4*x)/((-1 + x)*(1 + x)) - (14*l4*xi4*x)/((-1 + x)*(1 + x)) - (8*l3*l4*xi4*x)/((-1 + x)*(1 + x)) - (4*l5*xi4*x)/((-1 + x)*(1 + x)) - (6*l6*xi4*x)/((-1 + x)*(1 + x)) - (8*l7*xi4*x)/((-1 + x)*(1 + x)) + (2*l2p2*xi4*x)/((-1 + x)*(1 + x)) - (10*l3p2*xi4*x)/((-1 + x)*(1 + x)) + (2*Pi2*xi4*x)/((-1 + x)*(1 + x));
-            }
-          else if (x > xi)
-            {
-              const double ln2 = log(2.);
-              const double x2 = x * x;
-              const double x3 = x * x2;
-              const double x4 = x * x3;
-              const double xi2 = xi * xi;
-              const double xi3 = xi * xi2;
-              const double xi4 = xi * xi3;
-              const double xi5 = pow(xi, 5);
-              const double xi6 = pow(xi, 6);
-              const double xi7 = pow(xi, 7);
-              const double p1 = pow(-1 + xi, 2);
-              const double p2 = pow(1 + xi, 2);
-              const double l1 = log(1 - x);
-              const double l2 = log(1 + x);
-              const double l3 = log(1 - xi);
-              const double l4 = log(x - xi);
-              const double l5 = log(xi);
-              const double l6 = log(1 + xi);
-              const double l7 = log(x + xi);
-              const double d1 = dilog(0);
-              const double d2 = dilog(1);
-              const double d3 = dilog(1/(1 - (-1 + xi)/(-1 + x)));
-              const double d4 = dilog((1 - xi)/(1 + x));
-              const double d5 = dilog((-1 + x)/(x - xi));
-              const double d6 = dilog((x - xi)/(-1 + x));
-              const double d7 = dilog((x - xi)/(1 + x));
-              const double d8 = dilog((-1 + x)/(-1 + xi));
-              const double d9 = dilog((-1 + xi)/(-1 + x));
-              const double d10 = dilog((0.5*(-1 + xi))/xi);
-              const double d11 = dilog((1 - x)/(1 + xi));
-              const double d12 = dilog((1 + xi)/(1 - x));
-              const double d13 = dilog((1 + xi)/(1 + x));
-              const double d14 = dilog((0.5*(1 + xi))/xi);
-              const double d15 = dilog((-1 + xi)/(-x + xi));
-              const double d16 = dilog((-x + xi)/(-1 + xi));
-              const double d17 = dilog((0.5*(-x + xi))/xi);
-              const double d18 = dilog((-1 + x)/(x + xi));
-              const double d19 = dilog((1 + xi)/(x + xi));
-              const double d20 = dilog((x + xi)/(-1 + x));
-              const double d21 = dilog((x + xi)/(1 + x));
-              const double d22 = dilog((0.5*(x + xi))/xi);
-              const double d23 = dilog((x + xi)/(1 + xi));
-              const double d24 = dilog(1/(1 - (x + xi)/(-1 + x)));
-              const double l3p2 = l3 * l3;
-              const double l4p2 = l4 * l4;
-              const double l6p2 = l6 * l6;
-              const double l7p2 = l7 * l7;
-              return l5*((-4*l6*(x2 - 3*xi2 - 3*x2*xi2 + xi4))/(xi3*p1*p2) + (4*l7*(x2 - 3*xi2 - 3*x2*xi2 + xi4))/(xi3*p1*p2)) + ln2*((4*l3*(x2 - 3*xi2 - 3*x2*xi2 + xi4))/(xi3*p1*p2) - (4*l4*(x2 - 3*xi2 - 3*x2*xi2 + xi4))/(xi3*p1*p2) - (4*l6*(x2 - 3*xi2 - 3*x2*xi2 + xi4))/(xi3*p1*p2) + (4*l7*(x2 - 3*xi2 - 3*x2*xi2 + xi4))/(xi3*p1*p2)) - (4*d10*(x2 - 3*xi2 - 3*x2*xi2 + xi4))/(xi3*p1*p2) + (4*d14*(x2 - 3*xi2 - 3*x2*xi2 + xi4))/(xi3*p1*p2) + (4*d17*(x2 - 3*xi2 - 3*x2*xi2 + xi4))/(xi3*p1*p2) - (4*d22*(x2 - 3*xi2 - 3*x2*xi2 + xi4))/(xi3*p1*p2) + l1*((-6*l3*(1 + 3*x2 - 2*x3 + x4 - xi2 - x2*xi2 + xi4 - 2*x))/(p1*p2*(-1 + x)*x) + (6*l4*(1 + 3*x2 - 2*x3 + x4 - xi2 - x2*xi2 + xi4 - 2*x))/(p1*p2*(-1 + x)*x) - (6*l6*(1 + 3*x2 - 2*x3 + x4 - xi2 - x2*xi2 + xi4 - 2*x))/(p1*p2*(-1 + x)*x) + (6*l7*(1 + 3*x2 - 2*x3 + x4 - xi2 - x2*xi2 + xi4 - 2*x))/(p1*p2*(-1 + x)*x)) + (4*d11*(1 + 3*x2 - 2*x3 + x4 - xi2 - x2*xi2 + xi4 - 2*x))/(p1*p2*(-1 + x)*x) - (2*d12*(1 + 3*x2 - 2*x3 + x4 - xi2 - x2*xi2 + xi4 - 2*x))/(p1*p2*(-1 + x)*x) - (4*d15*(1 + 3*x2 - 2*x3 + x4 - xi2 - x2*xi2 + xi4 - 2*x))/(p1*p2*(-1 + x)*x) - (4*d16*(1 + 3*x2 - 2*x3 + x4 - xi2 - x2*xi2 + xi4 - 2*x))/(p1*p2*(-1 + x)*x) + (6*d18*(1 + 3*x2 - 2*x3 + x4 - xi2 - x2*xi2 + xi4 - 2*x))/(p1*p2*(-1 + x)*x) - (4*d19*(1 + 3*x2 - 2*x3 + x4 - xi2 - x2*xi2 + xi4 - 2*x))/(p1*p2*(-1 + x)*x) - (12*d1*(1 + 3*x2 - 2*x3 + x4 - xi2 - x2*xi2 + xi4 - 2*x))/(p1*p2*(-1 + x)*x) + (2*d20*(1 + 3*x2 - 2*x3 + x4 - xi2 - x2*xi2 + xi4 - 2*x))/(p1*p2*(-1 + x)*x) - (4*d23*(1 + 3*x2 - 2*x3 + x4 - xi2 - x2*xi2 + xi4 - 2*x))/(p1*p2*(-1 + x)*x) - (2*d24*(1 + 3*x2 - 2*x3 + x4 - xi2 - x2*xi2 + xi4 - 2*x))/(p1*p2*(-1 + x)*x) + (12*d2*(1 + 3*x2 - 2*x3 + x4 - xi2 - x2*xi2 + xi4 - 2*x))/(p1*p2*(-1 + x)*x) + (2*d3*(1 + 3*x2 - 2*x3 + x4 - xi2 - x2*xi2 + xi4 - 2*x))/(p1*p2*(-1 + x)*x) + (4*d5*(1 + 3*x2 - 2*x3 + x4 - xi2 - x2*xi2 + xi4 - 2*x))/(p1*p2*(-1 + x)*x) + (2*d6*(1 + 3*x2 - 2*x3 + x4 - xi2 - x2*xi2 + xi4 - 2*x))/(p1*p2*(-1 + x)*x) + (2*d8*(1 + 3*x2 - 2*x3 + x4 - xi2 - x2*xi2 + xi4 - 2*x))/(p1*p2*(-1 + x)*x) - (2*d9*(1 + 3*x2 - 2*x3 + x4 - xi2 - x2*xi2 + xi4 - 2*x))/(p1*p2*(-1 + x)*x) + (4*Pi2*(1 + 3*x2 - 2*x3 + x4 - xi2 - x2*xi2 + xi4 - 2*x))/(p1*p2*(-1 + x)*x) + (4*d13*(1 + 3*x2 + 2*x3 + x4 - xi2 - x2*xi2 + xi4 + 2*x))/(p1*p2*x*(1 + x)) - (4*d21*(1 + 3*x2 + 2*x3 + x4 - xi2 - x2*xi2 + xi4 + 2*x))/(p1*p2*x*(1 + x)) + (4*d4*(1 + 3*x2 + 2*x3 + x4 - xi2 - x2*xi2 + xi4 + 2*x))/(p1*p2*x*(1 + x)) - (4*d7*(1 + 3*x2 + 2*x3 + x4 - xi2 - x2*xi2 + xi4 + 2*x))/(p1*p2*x*(1 + x)) - (0.4444444444444444*(-18*x2 + 36*x3 - 18*x4 + 80*xi2 + 225*x2*xi2 - 267*x3*xi2 + 152*x4*xi2 - 154*xi4 - 154*x2*xi4 + 67*xi6 - 123*xi2*x + 174*xi4*x))/(xi2*p1*p2*(-1 + x)*x) + (l3p2*(-2*x3 + 2*x4 - 4*x2*xi2 + 4*x3*xi2 - 6*x4*xi2 + 3*xi3 + 9*x2*xi3 + 2*x3*xi3 + 3*x4*xi3 + 2*xi4 - 12*x2*xi4 - 2*x3*xi4 - 11*xi5 + 5*x2*xi5 + 2*xi6 + 3*xi7 + 6*xi2*x - 14*xi3*x + 12*xi4*x - 2*xi6*x))/(xi3*p1*p2*(-1 + x)*x) + (l4p2*(-2*x3 + 2*x4 - 4*x2*xi2 + 4*x3*xi2 - 6*x4*xi2 - 3*xi3 - 9*x2*xi3 + 14*x3*xi3 - 3*x4*xi3 + 2*xi4 - 12*x2*xi4 - 2*x3*xi4 - 5*xi5 + 11*x2*xi5 + 2*xi6 - 3*xi7 + 6*xi2*x - 2*xi3*x + 12*xi4*x - 2*xi6*x))/(xi3*p1*p2*(-1 + x)*x) + (l6p2*(2*x3 - 2*x4 + 4*x2*xi2 - 4*x3*xi2 + 6*x4*xi2 + 3*xi3 + 9*x2*xi3 + 2*x3*xi3 + 3*x4*xi3 - 2*xi4 + 12*x2*xi4 + 2*x3*xi4 - 11*xi5 + 5*x2*xi5 - 2*xi6 + 3*xi7 - 6*xi2*x - 14*xi3*x - 12*xi4*x + 2*xi6*x))/(xi3*p1*p2*(-1 + x)*x) + (l7p2*(2*x3 - 2*x4 + 4*x2*xi2 - 4*x3*xi2 + 6*x4*xi2 - 3*xi3 - 9*x2*xi3 + 14*x3*xi3 - 3*x4*xi3 - 2*xi4 + 12*x2*xi4 + 2*x3*xi4 - 5*xi5 + 11*x2*xi5 - 2*xi6 - 3*xi7 - 6*xi2*x - 2*xi3*x - 12*xi4*x + 2*xi6*x))/(xi3*p1*p2*(-1 + x)*x) + l2*((-4*l3*(1 + 3*x2 + 2*x3 + x4 - xi2 - x2*xi2 + xi4 + 2*x))/(p1*p2*x*(1 + x)) + (4*l4*(1 + 3*x2 + 2*x3 + x4 - xi2 - x2*xi2 + xi4 + 2*x))/(p1*p2*x*(1 + x)) - (4*l6*(1 + 3*x2 + 2*x3 + x4 - xi2 - x2*xi2 + xi4 + 2*x))/(p1*p2*x*(1 + x)) + (4*l7*(1 + 3*x2 + 2*x3 + x4 - xi2 - x2*xi2 + xi4 + 2*x))/(p1*p2*x*(1 + x))) + (0.3333333333333333*l7*(-12*x3 + 5*x2*xi2 - 24*x3*xi2 + 29*x2*xi3 - 19*xi4 + 5*xi5 + 12*xi2*x - 2*xi3*x + 58*xi4*x - 12*x3*xi))/(xi3*p1*x*(1 + xi)) + l3*((4*l5*(x2 - 3*xi2 - 3*x2*xi2 + xi4))/(xi3*p1*p2) + (8*l6*(-1 + x2 + x4 - xi2 - x2*xi2 + xi4))/(p1*p2*(-1 + x)*(1 + x)) - (4*l7*(-x3 + x4 - 3*x2*xi2 + 3*x3*xi2 - 3*x4*xi2 + xi3 + 3*x2*xi3 - 2*x3*xi3 + x4*xi3 + x2*xi4 - xi5 - x2*xi5 + xi7 + 3*xi2*x - 2*xi3*x - xi4*x))/(xi3*p1*p2*(-1 + x)*x) + (4*l4*(-x3 + x2*xi2 + 3*x3*xi2 - 4*x2*xi3 + xi4 + x2*xi4 - 4*xi5 + xi6 + 3*xi2*x - 4*xi3*x + 7*xi4*x - 4*xi5*x))/(xi3*p1*p2*x) + (0.3333333333333333*(12*x3 - 5*x2*xi2 + 24*x3*xi2 + 29*x2*xi3 + 19*xi4 + 5*xi5 - 12*xi2*x - 2*xi3*x - 58*xi4*x - 12*x3*xi))/(xi3*p2*x*(-1 + xi))) + l6*((-4*l7*(-x3 + x2*xi2 + 3*x3*xi2 + 4*x2*xi3 + xi4 + x2*xi4 + 4*xi5 + xi6 + 3*xi2*x + 4*xi3*x + 7*xi4*x + 4*xi5*x))/(xi3*p1*p2*x) + (0.3333333333333333*(12*x3 - 5*x2*xi2 + 24*x3*xi2 - 29*x2*xi3 + 19*xi4 - 5*xi5 - 12*xi2*x + 2*xi3*x - 58*xi4*x + 12*x3*xi))/(xi3*p1*x*(1 + xi))) + l4*((-4*l5*(x2 - 3*xi2 - 3*x2*xi2 + xi4))/(xi3*p1*p2) - (8*l7*(-1 - x2 + x4 + xi2 + x2*xi2 - xi4))/(p1*p2*(-1 + x)*x*(1 + x)) - (4*l6*(x3 - x4 + 3*x2*xi2 - 3*x3*xi2 + 3*x4*xi2 + xi3 + 3*x2*xi3 - 2*x3*xi3 + x4*xi3 - x2*xi4 - xi5 - x2*xi5 + xi7 - 3*xi2*x - 2*xi3*x + xi4*x))/(xi3*p1*p2*(-1 + x)*x) + (0.3333333333333333*(-12*x3 + 5*x2*xi2 - 24*x3*xi2 - 29*x2*xi3 - 19*xi4 - 5*xi5 + 12*xi2*x + 2*xi3*x + 58*xi4*x + 12*x3*xi))/(xi3*p2*x*(-1 + xi)));
-            }
-          else
-            {
-              const double ln2 = log(2.);
-              const double p1 = ln2 * ln2;
-              const double x2 = x * x;
-              const double x3 = x * x2;
-              const double x4 = x * x3;
-              const double x5 = pow(x, 5);
-              const double xi2 = xi * xi;
-              const double xi3 = xi * xi2;
-              const double xi4 = xi * xi3;
-              const double xi5 = pow(xi, 5);
-              const double xi6 = pow(xi, 6);
-              const double xi7 = pow(xi, 7);
-              const double p2 = pow(-1 + xi, 2);
-              const double p3 = pow(1 + xi, 2);
-              const double l1 = log(1 - x);
-              const double l2 = log(1 + x);
-              const double l3 = log(1 - xi);
-              const double l4 = log(xi);
-              const double l5 = log(1 + xi);
-              const double l6 = log(-x + xi);
-              const double l7 = log(x + xi);
-              const double d1 = dilog(0);
-              const double d2 = dilog(1);
-              const double d3 = dilog(1/(1 - (1 - xi)/(1 + x)));
-              const double d4 = dilog(1/(1 - (-1 + x)/(x - xi)));
-              const double d5 = dilog(1/(1 - (1 + x)/(x - xi)));
-              const double d6 = dilog(1/(1 - (-1 + xi)/(-1 + x)));
-              const double d7 = dilog((1 + x)/(1 - xi));
-              const double d8 = dilog((1 - xi)/(1 + x));
-              const double d9 = dilog((1 + x)/(x - xi));
-              const double d10 = dilog((x - xi)/(-1 + x));
-              const double d11 = dilog((x - xi)/(1 + x));
-              const double d12 = dilog((-1 + x)/(-1 + xi));
-              const double d13 = dilog((-1 + xi)/(-1 + x));
-              const double d14 = dilog((-0.5*(x - xi))/xi);
-              const double d15 = dilog((-2*xi)/(x - xi));
-              const double d16 = dilog((1 - x)/(1 + xi));
-              const double d17 = dilog((1 + x)/(1 + xi));
-              const double d18 = dilog(-((x - xi)/(1 + xi)));
-              const double d19 = dilog((1 + xi)/(1 - x));
-              const double d20 = dilog((1 + xi)/(1 + x));
-              const double d21 = dilog(-((1 + xi)/(x - xi)));
-              const double d22 = dilog((2*xi)/(-x + xi));
-              const double d23 = dilog((1 + xi)/(-x + xi));
-              const double d24 = dilog((-x + xi)/(-1 + xi));
-              const double d25 = dilog((0.5*(-x + xi))/xi);
-              const double d26 = dilog((-x + xi)/(1 + xi));
-              const double d27 = dilog((-1 + x)/(x + xi));
-              const double d28 = dilog((x - xi)/(x + xi));
-              const double d29 = dilog((2*xi)/(x + xi));
-              const double d30 = dilog((1 + xi)/(x + xi));
-              const double d31 = dilog((x + xi)/(-1 + x));
-              const double d32 = dilog((x + xi)/(1 + x));
-              const double d33 = dilog((x + xi)/(x - xi));
-              const double d34 = dilog((x + xi)/(-1 + xi));
-              const double d35 = dilog((0.5*(x + xi))/xi);
-              const double d36 = dilog((x + xi)/(1 + xi));
-              const double d37 = dilog(1/(1 + (2*xi)/(x - xi)));
-              const double d38 = dilog(1/(1 + (1 + xi)/(x - xi)));
-              const double d39 = dilog(1/(1 - (-1 + xi)/(-x + xi)));
-              const double d40 = dilog(1/(1 - (-1 + x)/(x + xi)));
-              const double d41 = dilog(1/(1 - (1 + x)/(x + xi)));
-              const double d42 = dilog(1/(1 - (x - xi)/(x + xi)));
-              const double d43 = dilog(1/(1 - (-1 + xi)/(x + xi)));
-              const double d44 = dilog(1/(1 - (2*xi)/(x + xi)));
-              const double d45 = dilog(1/(1 - (1 + xi)/(x + xi)));
-              const double d46 = dilog(1/(1 - (x + xi)/(x - xi)));
-              const double l3p2 = l3 * l3;
-              const double l4p2 = l4 * l4;
-              const double l5p2 = l5 * l5;
-              const double l6p2 = l6 * l6;
-              const double l7p2 = l7 * l7;
-              return (4*d25*(x2 - 3*xi2 - 3*x2*xi2 + xi4))/(xi3*p2*p3) + l1*((2*l3*(1 + 3*x2 - 2*x3 + x4 - xi2 - x2*xi2 + xi4 - 2*x))/(p2*p3*(-1 + x)*x) - (4*l5*(1 + 3*x2 - 2*x3 + x4 - xi2 - x2*xi2 + xi4 - 2*x))/(p2*p3*(-1 + x)*x) - (2*l6*(1 + 3*x2 - 2*x3 + x4 - xi2 - x2*xi2 + xi4 - 2*x))/(p2*p3*(-1 + x)*x) + (4*l7*(1 + 3*x2 - 2*x3 + x4 - xi2 - x2*xi2 + xi4 - 2*x))/(p2*p3*(-1 + x)*x)) - (2*d12*(1 + 3*x2 - 2*x3 + x4 - xi2 - x2*xi2 + xi4 - 2*x))/(p2*p3*(-1 + x)*x) - (2*d13*(1 + 3*x2 - 2*x3 + x4 - xi2 - x2*xi2 + xi4 - 2*x))/(p2*p3*(-1 + x)*x) + (4*d16*(1 + 3*x2 - 2*x3 + x4 - xi2 - x2*xi2 + xi4 - 2*x))/(p2*p3*(-1 + x)*x) - (4*d19*(1 + 3*x2 - 2*x3 + x4 - xi2 - x2*xi2 + xi4 - 2*x))/(p2*p3*(-1 + x)*x) + (4*d27*(1 + 3*x2 - 2*x3 + x4 - xi2 - x2*xi2 + xi4 - 2*x))/(p2*p3*(-1 + x)*x) - (4*d30*(1 + 3*x2 - 2*x3 + x4 - xi2 - x2*xi2 + xi4 - 2*x))/(p2*p3*(-1 + x)*x) + (2*d6*(1 + 3*x2 - 2*x3 + x4 - xi2 - x2*xi2 + xi4 - 2*x))/(p2*p3*(-1 + x)*x) + (2*l3p2*(-1 - x2 + x4 + xi2 + x2*xi2 - xi4))/(p2*p3*(-1 + x)*x*(1 + x)) - (4*d17*(1 + 3*x2 + 2*x3 + x4 - xi2 - x2*xi2 + xi4 + 2*x))/(p2*p3*x*(1 + x)) + (4*d20*(1 + 3*x2 + 2*x3 + x4 - xi2 - x2*xi2 + xi4 + 2*x))/(p2*p3*x*(1 + x)) + (4*d26*(1 + 3*x2 + 2*x3 + x4 - xi2 - x2*xi2 + xi4 + 2*x))/(p2*p3*x*(1 + x)) - (2*d3*(1 + 3*x2 + 2*x3 + x4 - xi2 - x2*xi2 + xi4 + 2*x))/(p2*p3*x*(1 + x)) + (2*d7*(1 + 3*x2 + 2*x3 + x4 - xi2 - x2*xi2 + xi4 + 2*x))/(p2*p3*x*(1 + x)) + (2*d8*(1 + 3*x2 + 2*x3 + x4 - xi2 - x2*xi2 + xi4 + 2*x))/(p2*p3*x*(1 + x)) - (4*d9*(1 + 3*x2 + 2*x3 + x4 - xi2 - x2*xi2 + xi4 + 2*x))/(p2*p3*x*(1 + x)) + (l7p2*(2*x3 - 2*x5 + 6*x2*xi2 - 6*x4*xi2 + 6*x5*xi2 - 3*xi3 - 11*x2*xi3 - 13*x3*xi3 + 11*x4*xi3 - 5*x5*xi3 + 6*xi4 + 14*x3*xi4 - 6*x4*xi4 - 5*xi5 + 11*x2*xi5 - 3*x3*xi5 + 6*xi6 - 6*x2*xi6 - 3*xi7 - 6*xi2*x + 13*xi3*x - 14*xi4*x + 13*xi5*x - 5*xi7*x))/(xi3*p2*p3*(-1 + x)*x*(1 + x)) + (l6p2*(-2*x3 + 2*x5 + 6*x2*xi2 - 6*x4*xi2 - 6*x5*xi2 - 3*xi3 - 11*x2*xi3 + 13*x3*xi3 + 11*x4*xi3 + 5*x5*xi3 + 6*xi4 - 14*x3*xi4 - 6*x4*xi4 - 5*xi5 + 11*x2*xi5 + 3*x3*xi5 + 6*xi6 - 6*x2*xi6 - 3*xi7 + 6*xi2*x - 13*xi3*x + 14*xi4*x - 13*xi5*x + 5*xi7*x))/(xi3*p2*p3*(-1 + x)*x*(1 + x)) + l2*((-2*l3*(1 + 3*x2 + 2*x3 + x4 - xi2 - x2*xi2 + xi4 + 2*x))/(p2*p3*x*(1 + x)) + (4*l5*(1 + 3*x2 + 2*x3 + x4 - xi2 - x2*xi2 + xi4 + 2*x))/(p2*p3*x*(1 + x)) - (4*l6*(1 + 3*x2 + 2*x3 + x4 - xi2 - x2*xi2 + xi4 + 2*x))/(p2*p3*x*(1 + x)) + (2*l7*(1 + 3*x2 + 2*x3 + x4 - xi2 - x2*xi2 + xi4 + 2*x))/(p2*p3*x*(1 + x))) + l4*((-4*l7*(-x3 - 2*x2*xi2 + 3*x3*xi2 - 2*xi4 - 2*x2*xi4 - 2*xi6 + 3*xi2*x - 8*xi3*x - xi4*x - 8*xi5*x))/(xi3*p2*p3*x) + (4*l6*(-x3 + 2*x2*xi2 + 3*x3*xi2 + 2*xi4 + 2*x2*xi4 + 2*xi6 + 3*xi2*x - 8*xi3*x - xi4*x - 8*xi5*x))/(xi3*p2*p3*x) + (1.3333333333333333*(5*x2 - 19*xi2 + 29*x2*xi2 + 5*xi4))/(p2*p3*x*xi)) + ln2*((-4*l7*(-x3 - 2*x2*xi2 + 3*x3*xi2 - 2*xi4 - 2*x2*xi4 - 2*xi6 + 3*xi2*x - 8*xi3*x - xi4*x - 8*xi5*x))/(xi3*p2*p3*x) + (4*l6*(-x3 + 2*x2*xi2 + 3*x3*xi2 + 2*xi4 + 2*x2*xi4 + 2*xi6 + 3*xi2*x - 8*xi3*x - xi4*x - 8*xi5*x))/(xi3*p2*p3*x) - (16*l4*(x2 + xi2 + x2*xi2 + xi4))/(p2*p3*x*xi) + (1.3333333333333333*(5*x2 - 19*xi2 + 29*x2*xi2 + 5*xi4))/(p2*p3*x*xi)) - (0.5*d42*(x2 + xi2)*(x - xi))/((-1 + xi2)*xi2*x) - (0.5*d44*(x2 + xi2)*(x - xi))/((-1 + xi2)*xi2*x) - (4*d29*(x2 + xi2 + x2*xi2 + xi4))/(p2*p3*x*xi) - (8*l4p2*(x2 + xi2 + x2*xi2 + xi4))/(p2*p3*x*xi) - (8*p1*(x2 + xi2 + x2*xi2 + xi4))/(p2*p3*x*xi) - (0.5*d14*(x2 + xi2)*(x + xi))/((-1 + xi2)*xi2*x) + (0.5*d37*(x2 + xi2)*(x + xi))/((-1 + xi2)*xi2*x) + (0.5*d46*(x2 + xi2)*(x + xi))/((-1 + xi2)*xi2*x) + (4*l5p2*(-x2 + x4 - 5*xi2 + x2*xi2 + 2*xi3 + 2*xi))/(p2*(-1 + x)*x*(1 + x)*xi) + (0.5*d28*(x3 - x3*xi2 + 9*xi3 + 7*x2*xi3 + 7*xi5 + xi2*x - xi4*x + 9*x2*xi))/(xi2*p2*p3*x) + (0.5*d33*(-x3 + x3*xi2 + 9*xi3 + 7*x2*xi3 + 7*xi5 - xi2*x + xi4*x + 9*x2*xi))/(xi2*p2*p3*x) + (0.3333333333333333*l7*(12*x3 + 5*x2*xi2 + 24*x3*xi2 - 29*x2*xi3 - 19*xi4 - 5*xi5 - 12*xi2*x - 2*xi3*x - 58*xi4*x - 12*x3*xi))/(xi3*p3*x*(-1 + xi)) + (0.5*d35*(-8*x3 + x2*xi2 + 24*x3*xi2 + x3*xi3 + xi4 - x2*xi4 - xi6 + 24*xi2*x - xi3*x - 8*xi4*x + xi5*x - x3*xi))/(xi3*p2*p3*x) - (0.4444444444444444*(18*x2 - 18*x4 - 80*xi2 - 79*x2*xi2 + 92*x4*xi2 - 60*xi3 - 7*x2*xi3 + 94*xi4 - 27*x2*xi4 + 67*xi5 + 23*x2*xi - 23*x4*xi))/(xi2*p3*(-1 + x)*x*(1 + x)*(-1 + xi)) + (6.579736267392905*(-4*x2 + 4*x4 - 4*xi2 + 4*x4*xi2 - 9*xi3 - 9*x2*xi3 - 4*xi4 + 4*x2*xi4 + 9*xi5 + 9*xi + 9*x2*xi - 9*x4*xi))/(p2*p3*(-1 + x)*x*(1 + x)*xi) - (4*d1*(-2*x2 + 2*x4 - 2*xi2 + 2*x4*xi2 - 3*xi3 - 3*x2*xi3 - 2*xi4 + 2*x2*xi4 + 3*xi5 + 3*xi + 3*x2*xi - 3*x4*xi))/(p2*p3*(-1 + x)*x*(1 + x)*xi) + (4*d2*(-2*x2 + 2*x4 - 2*xi2 + 2*x4*xi2 - 3*xi3 - 3*x2*xi3 - 2*xi4 + 2*x2*xi4 + 3*xi5 + 3*xi + 3*x2*xi - 3*x4*xi))/(p2*p3*(-1 + x)*x*(1 + x)*xi) + (0.25*d15*(8*x2 + 5*x3 - 11*x4 + 15*x5 + 8*xi2 + 6*x2*xi2 + 5*x3*xi2 - 8*x4*xi2 + 7*xi3 + 9*x2*xi3 + 6*x3*xi3 + 5*xi4 - 8*x2*xi4 - 8*xi5 - 20*x - 5*xi2*x - 3*xi5*x - 12*xi - 7*x2*xi + 11*x4*xi - 3*x5*xi))/(p2*p3*(-1 + x)*x*(1 + x)*xi) + (0.25*d22*(8*x2 - 5*x3 - 5*x4 - 15*x5 + 8*xi2 - 6*x2*xi2 - 5*x3*xi2 - 8*x4*xi2 - 7*xi3 - 9*x2*xi3 - 6*x3*xi3 + 11*xi4 - 8*x2*xi4 + 8*xi5 + 20*x + 5*xi2*x + 3*xi5*x + 12*xi + 7*x2*xi - 11*x4*xi + 3*x5*xi))/(p2*p3*(-1 + x)*x*(1 + x)*xi) + (0.125*d11*(8*x2 + 7*x3 + 4*x4 + x3*xi2 + 39*xi3 + 35*x2*xi3 + 4*xi4 - 37*xi5 + 2*x + 5*xi2*x + xi4*x - 38*xi - 107*x2*xi - 72*x3*xi - 36*x4*xi - 72*x*xi))/(p2*p3*x*(1 + x)*xi) + (0.125*d31*(-8*x2 + 7*x3 - 4*x4 + x3*xi2 - 39*xi3 - 35*x2*xi3 - 4*xi4 + 37*xi5 + 2*x + 5*xi2*x + xi4*x + 38*xi + 107*x2*xi - 72*x3*xi + 36*x4*xi - 72*x*xi))/(p2*p3*(-1 + x)*x*xi) + (0.125*d32*(8*x2 + 7*x3 + 4*x4 + x3*xi2 + 9*xi3 + 13*x2*xi3 + 4*xi4 - 11*xi5 + 2*x + 5*xi2*x + xi4*x - 10*xi - 37*x2*xi - 24*x3*xi - 12*x4*xi - 24*x*xi))/(p2*p3*x*(1 + x)*xi) + (0.125*d10*(-8*x2 + 7*x3 - 4*x4 + x3*xi2 - 9*xi3 - 13*x2*xi3 - 4*xi4 + 11*xi5 + 2*x + 5*xi2*x + xi4*x + 10*xi + 37*x2*xi - 24*x3*xi + 12*x4*xi - 24*x*xi))/(p2*p3*(-1 + x)*x*xi) + (0.125*d38*(8*x2 + 7*x3 + 4*x4 - 6*xi2 - 3*x2*xi2 + xi3 + 5*xi4 + 2*x - xi2*x - xi3*x - 6*xi - 3*x2*xi - x3*xi - 6*x*xi))/(p3*x*(1 + x)*(-1 + xi)*xi) + (0.125*d5*(8*x2 + 7*x3 + 4*x4 - 6*xi2 - 3*x2*xi2 + xi3 + 5*xi4 + 2*x - xi2*x - xi3*x - 6*xi - 3*x2*xi - x3*xi - 6*x*xi))/(p3*x*(1 + x)*(-1 + xi)*xi) + (0.125*d41*(-8*x2 - 7*x3 - 4*x4 + 6*xi2 + 3*x2*xi2 + xi3 - 5*xi4 - 2*x + xi2*x - xi3*x - 6*xi - 3*x2*xi - x3*xi - 6*x*xi))/(p2*x*(1 + x)*xi*(1 + xi)) + (0.125*d43*(-8*x2 - 7*x3 - 4*x4 + 6*xi2 + 3*x2*xi2 + xi3 - 5*xi4 - 2*x + xi2*x - xi3*x - 6*xi - 3*x2*xi - x3*xi - 6*x*xi))/(p2*x*(1 + x)*xi*(1 + xi)) + (0.125*d40*(-8*x2 + 7*x3 - 4*x4 + 6*xi2 + 3*x2*xi2 - xi3 - 5*xi4 + 2*x - xi2*x - xi3*x + 6*xi + 3*x2*xi - x3*xi - 6*x*xi))/(p3*(-1 + x)*x*(-1 + xi)*xi) + (0.125*d45*(-8*x2 + 7*x3 - 4*x4 + 6*xi2 + 3*x2*xi2 - xi3 - 5*xi4 + 2*x - xi2*x - xi3*x + 6*xi + 3*x2*xi - x3*xi - 6*x*xi))/(p3*(-1 + x)*x*(-1 + xi)*xi) + (0.125*d39*(8*x2 - 7*x3 + 4*x4 - 6*xi2 - 3*x2*xi2 - xi3 + 5*xi4 - 2*x + xi2*x - xi3*x + 6*xi + 3*x2*xi - x3*xi - 6*x*xi))/(p2*(-1 + x)*x*xi*(1 + xi)) + (0.125*d4*(8*x2 - 7*x3 + 4*x4 - 6*xi2 - 3*x2*xi2 - xi3 + 5*xi4 - 2*x + xi2*x - xi3*x + 6*xi + 3*x2*xi - x3*xi - 6*x*xi))/(p2*(-1 + x)*x*xi*(1 + xi)) - (0.25*d21*(x + xi)*(4 + 2*x2 - x3 + 2*xi2 - x2*xi2 + 4*xi3 + xi4 + 7*x + 2*xi2*x + 3*xi3*x + xi + 3*x2*xi + x3*xi + 4*x*xi))/(p2*p3*x*(1 + x)*xi) + (0.125*d24*(-8*x2 + 7*x3 - 4*x4 + 6*xi2 + 3*x2*xi2 + xi3 - 5*xi4 + 2*x - xi2*x + xi3*x - 6*xi - 3*x2*xi + x3*xi + 6*x*xi))/(p2*(-1 + x)*x*xi*(1 + xi)) + (0.125*d34*(8*x2 + 7*x3 + 4*x4 - 6*xi2 - 3*x2*xi2 - xi3 + 5*xi4 + 2*x - xi2*x + xi3*x + 6*xi + 3*x2*xi + x3*xi + 6*x*xi))/(p2*x*(1 + x)*xi*(1 + xi)) + (0.125*d18*(-8*x2 - 7*x3 - 4*x4 + 6*xi2 + 3*x2*xi2 - xi3 - 5*xi4 - 2*x + xi2*x + xi3*x + 6*xi + 3*x2*xi + x3*xi + 6*x*xi))/(p3*x*(1 + x)*(-1 + xi)*xi) + (0.25*d23*(7*x2 + 2*x3 - x4 + xi2 + 5*x2*xi2 - 14*xi3 - 14*x2*xi3 + 4*xi4 + 17*xi5 + 4*x + 6*xi2*x + 6*xi3*x + 4*xi4*x + 20*xi + 54*x2*xi + 34*x3*xi + 17*x4*xi + 40*x*xi))/(p2*p3*x*(1 + x)*xi) + (0.125*d36*(-8*x2 + 7*x3 - 4*x4 + x3*xi2 + 25*xi3 + 29*x2*xi3 - 4*xi4 - 27*xi5 + 2*x + 5*xi2*x + xi4*x - 26*xi - 85*x2*xi + 56*x3*xi - 28*x4*xi + 56*x*xi))/(p2*p3*(-1 + x)*x*xi) + l6*((0.3333333333333333*(-12*x3 + 5*x2*xi2 - 24*x3*xi2 - 29*x2*xi3 - 19*xi4 - 5*xi5 + 12*xi2*x + 2*xi3*x + 58*xi4*x + 12*x3*xi))/(xi3*p3*x*(-1 + xi)) + (8*l7*(-x2 + x4 - xi2 + x4*xi2 - xi3 - x2*xi3 - xi4 + x2*xi4 + xi5 + xi + x2*xi - x4*xi))/(p2*p3*(-1 + x)*x*(1 + x)*xi)) + l5*((-0.6666666666666666*(5*x2 - 19*xi2 + 5*xi3 + 29*x2*xi))/(p2*x*xi*(1 + xi)) + (4*l7*(-x2 - x3 - xi2 - 9*x2*xi2 - x3*xi2 - 5*xi3 - 5*x2*xi3 - xi4 + xi5 - 9*xi2*x - 8*xi3*x - xi4*x + xi - 5*x2*xi - 2*x3*xi + x4*xi - 2*x*xi))/(p2*p3*x*(1 + x)*xi) - (4*l6*(-x2 + x3 - xi2 - 9*x2*xi2 + x3*xi2 - 5*xi3 - 5*x2*xi3 - xi4 + xi5 + 9*xi2*x + 8*xi3*x + xi4*x + xi - 5*x2*xi + 2*x3*xi + x4*xi + 2*x*xi))/(p2*p3*(-1 + x)*x*xi));
-            }
-        }
-      else
-        {
-          if (x >= xi)
-            return 0;
-          if (x < 1)
-            {
-              const double ln2 = log(2.);
-              const double p1 = ln2 * ln2;
-              const double x2 = x * x;
-              const double x3 = x * x2;
-              const double x4 = x * x3;
-              const double x5 = pow(x, 5);
-              const double xi2 = xi * xi;
-              const double xi3 = xi * xi2;
-              const double xi4 = xi * xi3;
-              const double xi5 = pow(xi, 5);
-              const double xi6 = pow(xi, 6);
-              const double xi7 = pow(xi, 7);
-              const double p2 = pow(-1 + xi, 2);
-              const double p3 = pow(1 + xi, 2);
-              const double l1 = log(1 - x);
-              const double l2 = log(1 + x);
-              const double l3 = log(-1 + xi);
-              const double l4 = log(xi);
-              const double l5 = log(1 + xi);
-              const double l6 = log(-x + xi);
-              const double l7 = log(x + xi);
-              const double d1 = dilog(0);
-              const double d2 = dilog(1);
-              const double d3 = dilog(1/(1 - (1 - xi)/(1 + x)));
-              const double d4 = dilog(1/(1 - (-1 + x)/(x - xi)));
-              const double d5 = dilog(1/(1 - (1 + x)/(x - xi)));
-              const double d6 = dilog(1/(1 - (-1 + xi)/(-1 + x)));
-              const double d7 = dilog((1 + x)/(1 - xi));
-              const double d8 = dilog((1 - xi)/(1 + x));
-              const double d9 = dilog((1 + x)/(x - xi));
-              const double d10 = dilog((x - xi)/(-1 + x));
-              const double d11 = dilog((x - xi)/(1 + x));
-              const double d12 = dilog((-1 + x)/(-1 + xi));
-              const double d13 = dilog((-1 + xi)/(-1 + x));
-              const double d14 = dilog((-0.5*(x - xi))/xi);
-              const double d15 = dilog((-2*xi)/(x - xi));
-              const double d16 = dilog((1 - x)/(1 + xi));
-              const double d17 = dilog((1 + x)/(1 + xi));
-              const double d18 = dilog(-((x - xi)/(1 + xi)));
-              const double d19 = dilog((1 + xi)/(1 - x));
-              const double d20 = dilog((1 + xi)/(1 + x));
-              const double d21 = dilog(-((1 + xi)/(x - xi)));
-              const double d22 = dilog((2*xi)/(-x + xi));
-              const double d23 = dilog((1 + xi)/(-x + xi));
-              const double d24 = dilog((-x + xi)/(-1 + xi));
-              const double d25 = dilog((0.5*(-x + xi))/xi);
-              const double d26 = dilog((-x + xi)/(1 + xi));
-              const double d27 = dilog((-1 + x)/(x + xi));
-              const double d28 = dilog((x - xi)/(x + xi));
-              const double d29 = dilog((2*xi)/(x + xi));
-              const double d30 = dilog((1 + xi)/(x + xi));
-              const double d31 = dilog((x + xi)/(-1 + x));
-              const double d32 = dilog((x + xi)/(1 + x));
-              const double d33 = dilog((x + xi)/(x - xi));
-              const double d34 = dilog((x + xi)/(-1 + xi));
-              const double d35 = dilog((0.5*(x + xi))/xi);
-              const double d36 = dilog((x + xi)/(1 + xi));
-              const double d37 = dilog(1/(1 + (2*xi)/(x - xi)));
-              const double d38 = dilog(1/(1 + (1 + xi)/(x - xi)));
-              const double d39 = dilog(1/(1 - (-1 + xi)/(-x + xi)));
-              const double d40 = dilog(1/(1 - (-1 + x)/(x + xi)));
-              const double d41 = dilog(1/(1 - (1 + x)/(x + xi)));
-              const double d42 = dilog(1/(1 - (x - xi)/(x + xi)));
-              const double d43 = dilog(1/(1 - (-1 + xi)/(x + xi)));
-              const double d44 = dilog(1/(1 - (2*xi)/(x + xi)));
-              const double d45 = dilog(1/(1 - (1 + xi)/(x + xi)));
-              const double d46 = dilog(1/(1 - (x + xi)/(x - xi)));
-              const double l3p2 = l3 * l3;
-              const double l4p2 = l4 * l4;
-              const double l5p2 = l5 * l5;
-              const double l6p2 = l6 * l6;
-              const double l7p2 = l7 * l7;
-              return (4*d25*(x2 - 3*xi2 - 3*x2*xi2 + xi4))/(xi3*p2*p3) + l1*((2*l3*(1 + 3*x2 - 2*x3 + x4 - xi2 - x2*xi2 + xi4 - 2*x))/(p2*p3*(-1 + x)*x) - (4*l5*(1 + 3*x2 - 2*x3 + x4 - xi2 - x2*xi2 + xi4 - 2*x))/(p2*p3*(-1 + x)*x) - (2*l6*(1 + 3*x2 - 2*x3 + x4 - xi2 - x2*xi2 + xi4 - 2*x))/(p2*p3*(-1 + x)*x) + (4*l7*(1 + 3*x2 - 2*x3 + x4 - xi2 - x2*xi2 + xi4 - 2*x))/(p2*p3*(-1 + x)*x)) - (2*d12*(1 + 3*x2 - 2*x3 + x4 - xi2 - x2*xi2 + xi4 - 2*x))/(p2*p3*(-1 + x)*x) - (2*d13*(1 + 3*x2 - 2*x3 + x4 - xi2 - x2*xi2 + xi4 - 2*x))/(p2*p3*(-1 + x)*x) + (4*d16*(1 + 3*x2 - 2*x3 + x4 - xi2 - x2*xi2 + xi4 - 2*x))/(p2*p3*(-1 + x)*x) - (4*d19*(1 + 3*x2 - 2*x3 + x4 - xi2 - x2*xi2 + xi4 - 2*x))/(p2*p3*(-1 + x)*x) + (4*d27*(1 + 3*x2 - 2*x3 + x4 - xi2 - x2*xi2 + xi4 - 2*x))/(p2*p3*(-1 + x)*x) - (4*d30*(1 + 3*x2 - 2*x3 + x4 - xi2 - x2*xi2 + xi4 - 2*x))/(p2*p3*(-1 + x)*x) + (2*d6*(1 + 3*x2 - 2*x3 + x4 - xi2 - x2*xi2 + xi4 - 2*x))/(p2*p3*(-1 + x)*x) + (2*l3p2*(-1 - x2 + x4 + xi2 + x2*xi2 - xi4))/(p2*p3*(-1 + x)*x*(1 + x)) - (4*d17*(1 + 3*x2 + 2*x3 + x4 - xi2 - x2*xi2 + xi4 + 2*x))/(p2*p3*x*(1 + x)) + (4*d20*(1 + 3*x2 + 2*x3 + x4 - xi2 - x2*xi2 + xi4 + 2*x))/(p2*p3*x*(1 + x)) + (4*d26*(1 + 3*x2 + 2*x3 + x4 - xi2 - x2*xi2 + xi4 + 2*x))/(p2*p3*x*(1 + x)) - (2*d3*(1 + 3*x2 + 2*x3 + x4 - xi2 - x2*xi2 + xi4 + 2*x))/(p2*p3*x*(1 + x)) + (2*d7*(1 + 3*x2 + 2*x3 + x4 - xi2 - x2*xi2 + xi4 + 2*x))/(p2*p3*x*(1 + x)) + (2*d8*(1 + 3*x2 + 2*x3 + x4 - xi2 - x2*xi2 + xi4 + 2*x))/(p2*p3*x*(1 + x)) - (4*d9*(1 + 3*x2 + 2*x3 + x4 - xi2 - x2*xi2 + xi4 + 2*x))/(p2*p3*x*(1 + x)) + (l7p2*(2*x3 - 2*x5 + 6*x2*xi2 - 6*x4*xi2 + 6*x5*xi2 - 3*xi3 - 11*x2*xi3 - 13*x3*xi3 + 11*x4*xi3 - 5*x5*xi3 + 6*xi4 + 14*x3*xi4 - 6*x4*xi4 - 5*xi5 + 11*x2*xi5 - 3*x3*xi5 + 6*xi6 - 6*x2*xi6 - 3*xi7 - 6*xi2*x + 13*xi3*x - 14*xi4*x + 13*xi5*x - 5*xi7*x))/(xi3*p2*p3*(-1 + x)*x*(1 + x)) + (l6p2*(-2*x3 + 2*x5 + 6*x2*xi2 - 6*x4*xi2 - 6*x5*xi2 - 3*xi3 - 11*x2*xi3 + 13*x3*xi3 + 11*x4*xi3 + 5*x5*xi3 + 6*xi4 - 14*x3*xi4 - 6*x4*xi4 - 5*xi5 + 11*x2*xi5 + 3*x3*xi5 + 6*xi6 - 6*x2*xi6 - 3*xi7 + 6*xi2*x - 13*xi3*x + 14*xi4*x - 13*xi5*x + 5*xi7*x))/(xi3*p2*p3*(-1 + x)*x*(1 + x)) + l2*((-2*l3*(1 + 3*x2 + 2*x3 + x4 - xi2 - x2*xi2 + xi4 + 2*x))/(p2*p3*x*(1 + x)) + (4*l5*(1 + 3*x2 + 2*x3 + x4 - xi2 - x2*xi2 + xi4 + 2*x))/(p2*p3*x*(1 + x)) - (4*l6*(1 + 3*x2 + 2*x3 + x4 - xi2 - x2*xi2 + xi4 + 2*x))/(p2*p3*x*(1 + x)) + (2*l7*(1 + 3*x2 + 2*x3 + x4 - xi2 - x2*xi2 + xi4 + 2*x))/(p2*p3*x*(1 + x))) + l4*((-4*l7*(-x3 - 2*x2*xi2 + 3*x3*xi2 - 2*xi4 - 2*x2*xi4 - 2*xi6 + 3*xi2*x - 8*xi3*x - xi4*x - 8*xi5*x))/(xi3*p2*p3*x) + (4*l6*(-x3 + 2*x2*xi2 + 3*x3*xi2 + 2*xi4 + 2*x2*xi4 + 2*xi6 + 3*xi2*x - 8*xi3*x - xi4*x - 8*xi5*x))/(xi3*p2*p3*x) + (1.3333333333333333*(5*x2 - 19*xi2 + 29*x2*xi2 + 5*xi4))/(p2*p3*x*xi)) + ln2*((-4*l7*(-x3 - 2*x2*xi2 + 3*x3*xi2 - 2*xi4 - 2*x2*xi4 - 2*xi6 + 3*xi2*x - 8*xi3*x - xi4*x - 8*xi5*x))/(xi3*p2*p3*x) + (4*l6*(-x3 + 2*x2*xi2 + 3*x3*xi2 + 2*xi4 + 2*x2*xi4 + 2*xi6 + 3*xi2*x - 8*xi3*x - xi4*x - 8*xi5*x))/(xi3*p2*p3*x) - (16*l4*(x2 + xi2 + x2*xi2 + xi4))/(p2*p3*x*xi) + (1.3333333333333333*(5*x2 - 19*xi2 + 29*x2*xi2 + 5*xi4))/(p2*p3*x*xi)) - (0.5*d42*(x2 + xi2)*(x - xi))/((-1 + xi2)*xi2*x) - (0.5*d44*(x2 + xi2)*(x - xi))/((-1 + xi2)*xi2*x) - (4*d29*(x2 + xi2 + x2*xi2 + xi4))/(p2*p3*x*xi) - (8*l4p2*(x2 + xi2 + x2*xi2 + xi4))/(p2*p3*x*xi) - (8*p1*(x2 + xi2 + x2*xi2 + xi4))/(p2*p3*x*xi) - (0.5*d14*(x2 + xi2)*(x + xi))/((-1 + xi2)*xi2*x) + (0.5*d37*(x2 + xi2)*(x + xi))/((-1 + xi2)*xi2*x) + (0.5*d46*(x2 + xi2)*(x + xi))/((-1 + xi2)*xi2*x) + (4*l5p2*(-x2 + x4 - 5*xi2 + x2*xi2 + 2*xi3 + 2*xi))/(p2*(-1 + x)*x*(1 + x)*xi) + (0.5*d28*(x3 - x3*xi2 + 9*xi3 + 7*x2*xi3 + 7*xi5 + xi2*x - xi4*x + 9*x2*xi))/(xi2*p2*p3*x) + (0.5*d33*(-x3 + x3*xi2 + 9*xi3 + 7*x2*xi3 + 7*xi5 - xi2*x + xi4*x + 9*x2*xi))/(xi2*p2*p3*x) + (0.3333333333333333*l7*(12*x3 + 5*x2*xi2 + 24*x3*xi2 - 29*x2*xi3 - 19*xi4 - 5*xi5 - 12*xi2*x - 2*xi3*x - 58*xi4*x - 12*x3*xi))/(xi3*p3*x*(-1 + xi)) + (0.5*d35*(-8*x3 + x2*xi2 + 24*x3*xi2 + x3*xi3 + xi4 - x2*xi4 - xi6 + 24*xi2*x - xi3*x - 8*xi4*x + xi5*x - x3*xi))/(xi3*p2*p3*x) - (0.4444444444444444*(18*x2 - 18*x4 - 80*xi2 - 79*x2*xi2 + 92*x4*xi2 - 60*xi3 - 7*x2*xi3 + 94*xi4 - 27*x2*xi4 + 67*xi5 + 23*x2*xi - 23*x4*xi))/(xi2*p3*(-1 + x)*x*(1 + x)*(-1 + xi)) + (13.15947253478581*(-2*x2 + 2*x4 - 2*xi2 + 2*x4*xi2 - 3*xi3 - 3*x2*xi3 - 2*xi4 + 2*x2*xi4 + 3*xi5 + 3*xi + 3*x2*xi - 3*x4*xi))/(p2*p3*(-1 + x)*x*(1 + x)*xi) - (4*d1*(-2*x2 + 2*x4 - 2*xi2 + 2*x4*xi2 - 3*xi3 - 3*x2*xi3 - 2*xi4 + 2*x2*xi4 + 3*xi5 + 3*xi + 3*x2*xi - 3*x4*xi))/(p2*p3*(-1 + x)*x*(1 + x)*xi) + (4*d2*(-2*x2 + 2*x4 - 2*xi2 + 2*x4*xi2 - 3*xi3 - 3*x2*xi3 - 2*xi4 + 2*x2*xi4 + 3*xi5 + 3*xi + 3*x2*xi - 3*x4*xi))/(p2*p3*(-1 + x)*x*(1 + x)*xi) + (0.25*d15*(8*x2 + 5*x3 - 11*x4 + 15*x5 + 8*xi2 + 6*x2*xi2 + 5*x3*xi2 - 8*x4*xi2 + 7*xi3 + 9*x2*xi3 + 6*x3*xi3 + 5*xi4 - 8*x2*xi4 - 8*xi5 - 20*x - 5*xi2*x - 3*xi5*x - 12*xi - 7*x2*xi + 11*x4*xi - 3*x5*xi))/(p2*p3*(-1 + x)*x*(1 + x)*xi) + (0.25*d22*(8*x2 - 5*x3 - 5*x4 - 15*x5 + 8*xi2 - 6*x2*xi2 - 5*x3*xi2 - 8*x4*xi2 - 7*xi3 - 9*x2*xi3 - 6*x3*xi3 + 11*xi4 - 8*x2*xi4 + 8*xi5 + 20*x + 5*xi2*x + 3*xi5*x + 12*xi + 7*x2*xi - 11*x4*xi + 3*x5*xi))/(p2*p3*(-1 + x)*x*(1 + x)*xi) + (0.125*d11*(8*x2 + 7*x3 + 4*x4 + x3*xi2 + 39*xi3 + 35*x2*xi3 + 4*xi4 - 37*xi5 + 2*x + 5*xi2*x + xi4*x - 38*xi - 107*x2*xi - 72*x3*xi - 36*x4*xi - 72*x*xi))/(p2*p3*x*(1 + x)*xi) + (0.125*d31*(-8*x2 + 7*x3 - 4*x4 + x3*xi2 - 39*xi3 - 35*x2*xi3 - 4*xi4 + 37*xi5 + 2*x + 5*xi2*x + xi4*x + 38*xi + 107*x2*xi - 72*x3*xi + 36*x4*xi - 72*x*xi))/(p2*p3*(-1 + x)*x*xi) + (0.125*d32*(8*x2 + 7*x3 + 4*x4 + x3*xi2 + 9*xi3 + 13*x2*xi3 + 4*xi4 - 11*xi5 + 2*x + 5*xi2*x + xi4*x - 10*xi - 37*x2*xi - 24*x3*xi - 12*x4*xi - 24*x*xi))/(p2*p3*x*(1 + x)*xi) + (0.125*d10*(-8*x2 + 7*x3 - 4*x4 + x3*xi2 - 9*xi3 - 13*x2*xi3 - 4*xi4 + 11*xi5 + 2*x + 5*xi2*x + xi4*x + 10*xi + 37*x2*xi - 24*x3*xi + 12*x4*xi - 24*x*xi))/(p2*p3*(-1 + x)*x*xi) + (0.125*d38*(8*x2 + 7*x3 + 4*x4 - 6*xi2 - 3*x2*xi2 + xi3 + 5*xi4 + 2*x - xi2*x - xi3*x - 6*xi - 3*x2*xi - x3*xi - 6*x*xi))/(p3*x*(1 + x)*(-1 + xi)*xi) + (0.125*d5*(8*x2 + 7*x3 + 4*x4 - 6*xi2 - 3*x2*xi2 + xi3 + 5*xi4 + 2*x - xi2*x - xi3*x - 6*xi - 3*x2*xi - x3*xi - 6*x*xi))/(p3*x*(1 + x)*(-1 + xi)*xi) + (0.125*d41*(-8*x2 - 7*x3 - 4*x4 + 6*xi2 + 3*x2*xi2 + xi3 - 5*xi4 - 2*x + xi2*x - xi3*x - 6*xi - 3*x2*xi - x3*xi - 6*x*xi))/(p2*x*(1 + x)*xi*(1 + xi)) + (0.125*d43*(-8*x2 - 7*x3 - 4*x4 + 6*xi2 + 3*x2*xi2 + xi3 - 5*xi4 - 2*x + xi2*x - xi3*x - 6*xi - 3*x2*xi - x3*xi - 6*x*xi))/(p2*x*(1 + x)*xi*(1 + xi)) + (0.125*d40*(-8*x2 + 7*x3 - 4*x4 + 6*xi2 + 3*x2*xi2 - xi3 - 5*xi4 + 2*x - xi2*x - xi3*x + 6*xi + 3*x2*xi - x3*xi - 6*x*xi))/(p3*(-1 + x)*x*(-1 + xi)*xi) + (0.125*d45*(-8*x2 + 7*x3 - 4*x4 + 6*xi2 + 3*x2*xi2 - xi3 - 5*xi4 + 2*x - xi2*x - xi3*x + 6*xi + 3*x2*xi - x3*xi - 6*x*xi))/(p3*(-1 + x)*x*(-1 + xi)*xi) + (0.125*d39*(8*x2 - 7*x3 + 4*x4 - 6*xi2 - 3*x2*xi2 - xi3 + 5*xi4 - 2*x + xi2*x - xi3*x + 6*xi + 3*x2*xi - x3*xi - 6*x*xi))/(p2*(-1 + x)*x*xi*(1 + xi)) + (0.125*d4*(8*x2 - 7*x3 + 4*x4 - 6*xi2 - 3*x2*xi2 - xi3 + 5*xi4 - 2*x + xi2*x - xi3*x + 6*xi + 3*x2*xi - x3*xi - 6*x*xi))/(p2*(-1 + x)*x*xi*(1 + xi)) - (0.25*d21*(x + xi)*(4 + 2*x2 - x3 + 2*xi2 - x2*xi2 + 4*xi3 + xi4 + 7*x + 2*xi2*x + 3*xi3*x + xi + 3*x2*xi + x3*xi + 4*x*xi))/(p2*p3*x*(1 + x)*xi) + (0.125*d24*(-8*x2 + 7*x3 - 4*x4 + 6*xi2 + 3*x2*xi2 + xi3 - 5*xi4 + 2*x - xi2*x + xi3*x - 6*xi - 3*x2*xi + x3*xi + 6*x*xi))/(p2*(-1 + x)*x*xi*(1 + xi)) + (0.125*d34*(8*x2 + 7*x3 + 4*x4 - 6*xi2 - 3*x2*xi2 - xi3 + 5*xi4 + 2*x - xi2*x + xi3*x + 6*xi + 3*x2*xi + x3*xi + 6*x*xi))/(p2*x*(1 + x)*xi*(1 + xi)) + (0.125*d18*(-8*x2 - 7*x3 - 4*x4 + 6*xi2 + 3*x2*xi2 - xi3 - 5*xi4 - 2*x + xi2*x + xi3*x + 6*xi + 3*x2*xi + x3*xi + 6*x*xi))/(p3*x*(1 + x)*(-1 + xi)*xi) + (0.25*d23*(7*x2 + 2*x3 - x4 + xi2 + 5*x2*xi2 - 14*xi3 - 14*x2*xi3 + 4*xi4 + 17*xi5 + 4*x + 6*xi2*x + 6*xi3*x + 4*xi4*x + 20*xi + 54*x2*xi + 34*x3*xi + 17*x4*xi + 40*x*xi))/(p2*p3*x*(1 + x)*xi) + (0.125*d36*(-8*x2 + 7*x3 - 4*x4 + x3*xi2 + 25*xi3 + 29*x2*xi3 - 4*xi4 - 27*xi5 + 2*x + 5*xi2*x + xi4*x - 26*xi - 85*x2*xi + 56*x3*xi - 28*x4*xi + 56*x*xi))/(p2*p3*(-1 + x)*x*xi) + l6*((0.3333333333333333*(-12*x3 + 5*x2*xi2 - 24*x3*xi2 - 29*x2*xi3 - 19*xi4 - 5*xi5 + 12*xi2*x + 2*xi3*x + 58*xi4*x + 12*x3*xi))/(xi3*p3*x*(-1 + xi)) + (8*l7*(-x2 + x4 - xi2 + x4*xi2 - xi3 - x2*xi3 - xi4 + x2*xi4 + xi5 + xi + x2*xi - x4*xi))/(p2*p3*(-1 + x)*x*(1 + x)*xi)) + l5*((-0.6666666666666666*(5*x2 - 19*xi2 + 5*xi3 + 29*x2*xi))/(p2*x*xi*(1 + xi)) + (4*l7*(-x2 - x3 - xi2 - 9*x2*xi2 - x3*xi2 - 5*xi3 - 5*x2*xi3 - xi4 + xi5 - 9*xi2*x - 8*xi3*x - xi4*x + xi - 5*x2*xi - 2*x3*xi + x4*xi - 2*x*xi))/(p2*p3*x*(1 + x)*xi) - (4*l6*(-x2 + x3 - xi2 - 9*x2*xi2 + x3*xi2 - 5*xi3 - 5*x2*xi3 - xi4 + xi5 + 9*xi2*x + 8*xi3*x + xi4*x + xi - 5*x2*xi + 2*x3*xi + x4*xi + 2*x*xi))/(p2*p3*(-1 + x)*x*xi));
-            }
-          else
-            {
-              const double ln2 = log(2.);
-              const double p1 = ln2 * ln2;
-              const double x2 = x * x;
-              const double x3 = x * x2;
-              const double x4 = x * x3;
-              const double x5 = pow(x, 5);
-              const double xi2 = xi * xi;
-              const double xi3 = xi * xi2;
-              const double xi4 = xi * xi3;
-              const double xi5 = pow(xi, 5);
-              const double xi6 = pow(xi, 6);
-              const double xi7 = pow(xi, 7);
-              const double p2 = pow(-1 + xi, 2);
-              const double p3 = pow(1 + xi, 2);
-              const double l1 = log(-1 + x);
-              const double l2 = log(1 + x);
-              const double l3 = log(-1 + xi);
-              const double l4 = log(xi);
-              const double l5 = log(1 + xi);
-              const double l6 = log(-x + xi);
-              const double l7 = log(x + xi);
-              const double d1 = dilog(0);
-              const double d2 = dilog(1);
-              const double d3 = dilog(1/(1 - (1 - xi)/(1 + x)));
-              const double d4 = dilog(1/(1 - (-1 + x)/(x - xi)));
-              const double d5 = dilog(1/(1 - (1 + x)/(x - xi)));
-              const double d6 = dilog((1 + x)/(1 - xi));
-              const double d7 = dilog((1 - xi)/(1 + x));
-              const double d8 = dilog((-1 + x)/(x - xi));
-              const double d9 = dilog((1 + x)/(x - xi));
-              const double d10 = dilog((x - xi)/(-1 + x));
-              const double d11 = dilog((x - xi)/(1 + x));
-              const double d12 = dilog((-1 + x)/(-1 + xi));
-              const double d13 = dilog((-0.5*(x - xi))/xi);
-              const double d14 = dilog((0.5*(-1 + xi))/xi);
-              const double d15 = dilog((-2*xi)/(x - xi));
-              const double d16 = dilog((1 + x)/(1 + xi));
-              const double d17 = dilog(-((x - xi)/(1 + xi)));
-              const double d18 = dilog((1 + xi)/(1 - x));
-              const double d19 = dilog(-((1 + xi)/(x - xi)));
-              const double d20 = dilog((0.5*(1 + xi))/xi);
-              const double d21 = dilog((-1 + xi)/(-x + xi));
-              const double d22 = dilog((2*xi)/(-x + xi));
-              const double d23 = dilog((1 + xi)/(-x + xi));
-              const double d24 = dilog((-x + xi)/(-1 + xi));
-              const double d25 = dilog((-x + xi)/(1 + xi));
-              const double d26 = dilog((-1 + x)/(x + xi));
-              const double d27 = dilog((x - xi)/(x + xi));
-              const double d28 = dilog((2*xi)/(x + xi));
-              const double d29 = dilog((x + xi)/(-1 + x));
-              const double d30 = dilog((x + xi)/(1 + x));
-              const double d31 = dilog((x + xi)/(x - xi));
-              const double d32 = dilog((x + xi)/(-1 + xi));
-              const double d33 = dilog((0.5*(x + xi))/xi);
-              const double d34 = dilog((x + xi)/(1 + xi));
-              const double d35 = dilog(1/(1 + (2*xi)/(x - xi)));
-              const double d36 = dilog(1/(1 + (1 + xi)/(x - xi)));
-              const double d37 = dilog(1/(1 - (-1 + xi)/(-x + xi)));
-              const double d38 = dilog(1/(1 - (-1 + x)/(x + xi)));
-              const double d39 = dilog(1/(1 - (1 + x)/(x + xi)));
-              const double d40 = dilog(1/(1 - (x - xi)/(x + xi)));
-              const double d41 = dilog(1/(1 - (-1 + xi)/(x + xi)));
-              const double d42 = dilog(1/(1 - (2*xi)/(x + xi)));
-              const double d43 = dilog(1/(1 - (1 + xi)/(x + xi)));
-              const double d44 = dilog(1/(1 - (x + xi)/(-1 + x)));
-              const double d45 = dilog(1/(1 - (x + xi)/(x - xi)));
-              const double l3p2 = l3 * l3;
-              const double l4p2 = l4 * l4;
-              const double l5p2 = l5 * l5;
-              const double l6p2 = l6 * l6;
-              const double l7p2 = l7 * l7;
-              return (4*d14*(x2 - 3*xi2 - 3*x2*xi2 + xi4))/(xi3*p2*p3) - (4*d20*(x2 - 3*xi2 - 3*x2*xi2 + xi4))/(xi3*p2*p3) + l1*((8*l3*(1 + 3*x2 - 2*x3 + x4 - xi2 - x2*xi2 + xi4 - 2*x))/(p2*p3*(-1 + x)*x) + (2*l5*(1 + 3*x2 - 2*x3 + x4 - xi2 - x2*xi2 + xi4 - 2*x))/(p2*p3*(-1 + x)*x) - (8*l6*(1 + 3*x2 - 2*x3 + x4 - xi2 - x2*xi2 + xi4 - 2*x))/(p2*p3*(-1 + x)*x) - (2*l7*(1 + 3*x2 - 2*x3 + x4 - xi2 - x2*xi2 + xi4 - 2*x))/(p2*p3*(-1 + x)*x)) - (4*d12*(1 + 3*x2 - 2*x3 + x4 - xi2 - x2*xi2 + xi4 - 2*x))/(p2*p3*(-1 + x)*x) - (2*d18*(1 + 3*x2 - 2*x3 + x4 - xi2 - x2*xi2 + xi4 - 2*x))/(p2*p3*(-1 + x)*x) + (4*d21*(1 + 3*x2 - 2*x3 + x4 - xi2 - x2*xi2 + xi4 - 2*x))/(p2*p3*(-1 + x)*x) - (2*d26*(1 + 3*x2 - 2*x3 + x4 - xi2 - x2*xi2 + xi4 - 2*x))/(p2*p3*(-1 + x)*x) + (2*d44*(1 + 3*x2 - 2*x3 + x4 - xi2 - x2*xi2 + xi4 - 2*x))/(p2*p3*(-1 + x)*x) - (4*d8*(1 + 3*x2 - 2*x3 + x4 - xi2 - x2*xi2 + xi4 - 2*x))/(p2*p3*(-1 + x)*x) - (4*d16*(1 + 3*x2 + 2*x3 + x4 - xi2 - x2*xi2 + xi4 + 2*x))/(p2*p3*x*(1 + x)) + (4*d25*(1 + 3*x2 + 2*x3 + x4 - xi2 - x2*xi2 + xi4 + 2*x))/(p2*p3*x*(1 + x)) - (2*d3*(1 + 3*x2 + 2*x3 + x4 - xi2 - x2*xi2 + xi4 + 2*x))/(p2*p3*x*(1 + x)) + (2*d6*(1 + 3*x2 + 2*x3 + x4 - xi2 - x2*xi2 + xi4 + 2*x))/(p2*p3*x*(1 + x)) - (2*d7*(1 + 3*x2 + 2*x3 + x4 - xi2 - x2*xi2 + xi4 + 2*x))/(p2*p3*x*(1 + x)) - (4*d9*(1 + 3*x2 + 2*x3 + x4 - xi2 - x2*xi2 + xi4 + 2*x))/(p2*p3*x*(1 + x)) + (l3p2*(2*x3 - 2*x5 - 2*x2*xi2 + 2*x4*xi2 + 6*x5*xi2 - 5*xi3 + 3*x2*xi3 - 11*x3*xi3 - 3*x4*xi3 - 3*x5*xi3 - 2*xi4 + 14*x3*xi4 + 2*x4*xi4 + 13*xi5 - 3*x2*xi5 - 5*x3*xi5 - 2*xi6 + 2*x2*xi6 - 5*xi7 - 6*xi2*x + 11*xi3*x - 14*xi4*x + 11*xi5*x - 3*xi7*x))/(xi3*p2*p3*(-1 + x)*x*(1 + x)) + (l5p2*(-2*x3 + 2*x5 - 2*x2*xi2 + 2*x4*xi2 - 6*x5*xi2 + 5*xi3 - 3*x2*xi3 - 11*x3*xi3 + 3*x4*xi3 - 3*x5*xi3 - 2*xi4 - 14*x3*xi4 + 2*x4*xi4 - 13*xi5 + 3*x2*xi5 - 5*x3*xi5 - 2*xi6 + 2*x2*xi6 + 5*xi7 + 6*xi2*x + 11*xi3*x + 14*xi4*x + 11*xi5*x - 3*xi7*x))/(xi3*p2*p3*(-1 + x)*x*(1 + x)) + l2*((2*l3*(1 + 3*x2 + 2*x3 + x4 - xi2 - x2*xi2 + xi4 + 2*x))/(p2*p3*x*(1 + x)) + (8*l5*(1 + 3*x2 + 2*x3 + x4 - xi2 - x2*xi2 + xi4 + 2*x))/(p2*p3*x*(1 + x)) - (8*l6*(1 + 3*x2 + 2*x3 + x4 - xi2 - x2*xi2 + xi4 + 2*x))/(p2*p3*x*(1 + x)) - (2*l7*(1 + 3*x2 + 2*x3 + x4 - xi2 - x2*xi2 + xi4 + 2*x))/(p2*p3*x*(1 + x))) - (0.5*d40*(x2 + xi2)*(x - xi))/((-1 + xi2)*xi2*x) - (0.5*d42*(x2 + xi2)*(x - xi))/((-1 + xi2)*xi2*x) - (4*d28*(x2 + xi2 + x2*xi2 + xi4))/(p2*p3*x*xi) + (8*l6*l7*(x2 + xi2 + x2*xi2 + xi4))/(p2*p3*x*xi) - (8*l4p2*(x2 + xi2 + x2*xi2 + xi4))/(p2*p3*x*xi) - (8*p1*(x2 + xi2 + x2*xi2 + xi4))/(p2*p3*x*xi) + (0.5*d33*(x2 + xi2)*(x - xi))/(xi2*x*(-1 + xi)*(1 + xi)) - (0.5*d13*(x2 + xi2)*(x + xi))/((-1 + xi2)*xi2*x) + (0.5*d35*(x2 + xi2)*(x + xi))/((-1 + xi2)*xi2*x) + (0.5*d45*(x2 + xi2)*(x + xi))/((-1 + xi2)*xi2*x) + (0.6666666666666666*l7*(24*x3 + 24*x3*xi2 + 19*xi3 - 29*x2*xi3 - 5*xi5 - 10*xi2*x - 58*xi4*x - 5*x2*xi))/(xi2*p2*p3*x) + (0.5*d27*(x3 - x3*xi2 + 9*xi3 + 7*x2*xi3 + 7*xi5 + xi2*x - xi4*x + 9*x2*xi))/(xi2*p2*p3*x) + (0.5*d31*(-x3 + x3*xi2 + 9*xi3 + 7*x2*xi3 + 7*xi5 - xi2*x + xi4*x + 9*x2*xi))/(xi2*p2*p3*x) + (0.4444444444444444*(18*x3 - 18*x5 - 42*x3*xi2 + 152*x5*xi2 + 20*xi3 + 72*x2*xi3 - 92*x4*xi3 - 154*x3*xi4 - 27*xi5 + 27*x2*xi5 - 43*xi2*x + 20*xi4*x + 67*xi6*x + 5*x2*xi - 5*x4*xi))/(xi2*p2*p3*(-1 + x)*x*(1 + x)) + (0.25*d15*(8*x2 + 5*x3 - 11*x4 + 15*x5 + 8*xi2 + 6*x2*xi2 + 5*x3*xi2 - 8*x4*xi2 + 7*xi3 + 9*x2*xi3 + 6*x3*xi3 + 5*xi4 - 8*x2*xi4 - 8*xi5 - 20*x - 5*xi2*x - 3*xi5*x - 12*xi - 7*x2*xi + 11*x4*xi - 3*x5*xi))/(p2*p3*(-1 + x)*x*(1 + x)*xi) + (0.25*d22*(8*x2 - 5*x3 - 5*x4 - 15*x5 + 8*xi2 - 6*x2*xi2 - 5*x3*xi2 - 8*x4*xi2 - 7*xi3 - 9*x2*xi3 - 6*x3*xi3 + 11*xi4 - 8*x2*xi4 + 8*xi5 + 20*x + 5*xi2*x + 3*xi5*x + 12*xi + 7*x2*xi - 11*x4*xi + 3*x5*xi))/(p2*p3*(-1 + x)*x*(1 + x)*xi) + (0.125*d24*(-8*x2 + 7*x3 - 4*x4 + x3*xi2 - 25*xi3 - 29*x2*xi3 - 4*xi4 + 27*xi5 + 2*x + 5*xi2*x + xi4*x + 26*xi + 85*x2*xi - 56*x3*xi + 28*x4*xi - 56*x*xi))/(p2*p3*(-1 + x)*x*xi) + (0.125*d29*(-8*x2 + 7*x3 - 4*x4 + x3*xi2 - 23*xi3 - 19*x2*xi3 - 4*xi4 + 21*xi5 + 2*x + 5*xi2*x + xi4*x + 22*xi + 59*x2*xi - 40*x3*xi + 20*x4*xi - 40*x*xi))/(p2*p3*(-1 + x)*x*xi) - (2*l7p2*(-4*x2 + 4*x4 - 4*xi2 + 4*x4*xi2 + 7*x3*xi3 - 4*xi4 + 4*x2*xi4 - 9*xi3*x + xi5*x + 9*x3*xi + x5*xi - 9*x*xi))/(p2*p3*(-1 + x)*x*(1 + x)*xi) + (0.125*d36*(8*x2 + 7*x3 + 4*x4 - 6*xi2 - 3*x2*xi2 + xi3 + 5*xi4 + 2*x - xi2*x - xi3*x - 6*xi - 3*x2*xi - x3*xi - 6*x*xi))/(p3*x*(1 + x)*(-1 + xi)*xi) + (0.125*d5*(8*x2 + 7*x3 + 4*x4 - 6*xi2 - 3*x2*xi2 + xi3 + 5*xi4 + 2*x - xi2*x - xi3*x - 6*xi - 3*x2*xi - x3*xi - 6*x*xi))/(p3*x*(1 + x)*(-1 + xi)*xi) + (0.125*d39*(-8*x2 - 7*x3 - 4*x4 + 6*xi2 + 3*x2*xi2 + xi3 - 5*xi4 - 2*x + xi2*x - xi3*x - 6*xi - 3*x2*xi - x3*xi - 6*x*xi))/(p2*x*(1 + x)*xi*(1 + xi)) + (0.125*d41*(-8*x2 - 7*x3 - 4*x4 + 6*xi2 + 3*x2*xi2 + xi3 - 5*xi4 - 2*x + xi2*x - xi3*x - 6*xi - 3*x2*xi - x3*xi - 6*x*xi))/(p2*x*(1 + x)*xi*(1 + xi)) + (0.125*d38*(-8*x2 + 7*x3 - 4*x4 + 6*xi2 + 3*x2*xi2 - xi3 - 5*xi4 + 2*x - xi2*x - xi3*x + 6*xi + 3*x2*xi - x3*xi - 6*x*xi))/(p3*(-1 + x)*x*(-1 + xi)*xi) + (0.125*d43*(-8*x2 + 7*x3 - 4*x4 + 6*xi2 + 3*x2*xi2 - xi3 - 5*xi4 + 2*x - xi2*x - xi3*x + 6*xi + 3*x2*xi - x3*xi - 6*x*xi))/(p3*(-1 + x)*x*(-1 + xi)*xi) + (0.125*d37*(8*x2 - 7*x3 + 4*x4 - 6*xi2 - 3*x2*xi2 - xi3 + 5*xi4 - 2*x + xi2*x - xi3*x + 6*xi + 3*x2*xi - x3*xi - 6*x*xi))/(p2*(-1 + x)*x*xi*(1 + xi)) + (0.125*d4*(8*x2 - 7*x3 + 4*x4 - 6*xi2 - 3*x2*xi2 - xi3 + 5*xi4 - 2*x + xi2*x - xi3*x + 6*xi + 3*x2*xi - x3*xi - 6*x*xi))/(p2*(-1 + x)*x*xi*(1 + xi)) - (13.15947253478581*(2*x2 - 2*x4 + 2*xi2 - 2*x4*xi2 - 3*x3*xi3 + 2*xi4 - 2*x2*xi4 - 3*xi3*x + 3*xi5*x + 3*x3*xi + 3*x5*xi - 3*x*xi))/(p2*p3*(-1 + x)*x*(1 + x)*xi) + (4*d1*(2*x2 - 2*x4 + 2*xi2 - 2*x4*xi2 - 3*x3*xi3 + 2*xi4 - 2*x2*xi4 - 3*xi3*x + 3*xi5*x + 3*x3*xi + 3*x5*xi - 3*x*xi))/(p2*p3*(-1 + x)*x*(1 + x)*xi) - (4*d2*(2*x2 - 2*x4 + 2*xi2 - 2*x4*xi2 - 3*x3*xi3 + 2*xi4 - 2*x2*xi4 - 3*xi3*x + 3*xi5*x + 3*x3*xi + 3*x5*xi - 3*x*xi))/(p2*p3*(-1 + x)*x*(1 + x)*xi) + (4*l6p2*(x2 - x4 + xi2 - x4*xi2 - 2*x3*xi3 + xi4 - x2*xi4 - 2*xi3*x + 2*xi5*x + 2*x3*xi + 2*x5*xi - 2*x*xi))/(p2*p3*(-1 + x)*x*(1 + x)*xi) - (0.25*d19*(x + xi)*(4 + 2*x2 - x3 + 2*xi2 - x2*xi2 + 4*xi3 + xi4 + 7*x + 2*xi2*x + 3*xi3*x + xi + 3*x2*xi + x3*xi + 4*x*xi))/(p2*p3*x*(1 + x)*xi) + (0.125*d10*(-8*x2 + 7*x3 - 4*x4 + 6*xi2 + 3*x2*xi2 + xi3 - 5*xi4 + 2*x - xi2*x + xi3*x - 6*xi - 3*x2*xi + x3*xi + 6*x*xi))/(p2*(-1 + x)*x*xi*(1 + xi)) + (0.125*d34*(8*x2 - 7*x3 + 4*x4 - 6*xi2 - 3*x2*xi2 + xi3 + 5*xi4 - 2*x + xi2*x + xi3*x - 6*xi - 3*x2*xi + x3*xi + 6*x*xi))/(p3*(-1 + x)*x*(-1 + xi)*xi) + (0.125*d32*(8*x2 + 7*x3 + 4*x4 - 6*xi2 - 3*x2*xi2 - xi3 + 5*xi4 + 2*x - xi2*x + xi3*x + 6*xi + 3*x2*xi + x3*xi + 6*x*xi))/(p2*x*(1 + x)*xi*(1 + xi)) + (0.125*d11*(-8*x2 - 7*x3 - 4*x4 + 6*xi2 + 3*x2*xi2 - xi3 - 5*xi4 - 2*x + xi2*x + xi3*x + 6*xi + 3*x2*xi + x3*xi + 6*x*xi))/(p3*x*(1 + x)*(-1 + xi)*xi) + (0.125*d17*(-8*x2 - 7*x3 - 4*x4 + 6*xi2 + 3*x2*xi2 - xi3 - 5*xi4 - 2*x + xi2*x + xi3*x + 6*xi + 3*x2*xi + x3*xi + 6*x*xi))/(p3*x*(1 + x)*(-1 + xi)*xi) + (0.25*d23*(7*x2 + 2*x3 - x4 + xi2 + 5*x2*xi2 - 14*xi3 - 14*x2*xi3 + 4*xi4 + 17*xi5 + 4*x + 6*xi2*x + 6*xi3*x + 4*xi4*x + 20*xi + 54*x2*xi + 34*x3*xi + 17*x4*xi + 40*x*xi))/(p2*p3*x*(1 + x)*xi) + (0.125*d30*(8*x2 + 7*x3 + 4*x4 + x3*xi2 - 23*xi3 - 19*x2*xi3 + 4*xi4 + 21*xi5 + 2*x + 5*xi2*x + xi4*x + 22*xi + 59*x2*xi + 40*x3*xi + 20*x4*xi + 40*x*xi))/(p2*p3*x*(1 + x)*xi) + l5*((4*l7*(-x3 - x4 + 3*x2*xi2 + 3*x3*xi2 + 3*x4*xi2 + xi3 + 3*x2*xi3 + 2*x3*xi3 + x4*xi3 - x2*xi4 - xi5 - x2*xi5 + xi7 + 3*xi2*x + 2*xi3*x - xi4*x))/(xi3*p2*p3*x*(1 + x)) + (4*l6*(-x3 - x2*xi2 + 3*x3*xi2 - 4*x2*xi3 - xi4 - x2*xi4 - 4*xi5 - xi6 + 3*xi2*x + 4*xi3*x + 7*xi4*x + 4*xi5*x))/(xi3*p2*p3*x) + (0.3333333333333333*(-12*x3 - 5*x2*xi2 - 24*x3*xi2 - 29*x2*xi3 + 19*xi4 - 5*xi5 + 12*xi2*x - 2*xi3*x + 58*xi4*x - 12*x3*xi))/(xi3*p2*x*(1 + xi))) + l3*((4*l4*(-x2 + 3*xi2 + 3*x2*xi2 - xi4))/(xi3*p2*p3) - (8*l5*(-1 + x2 + x4 - xi2 - x2*xi2 + xi4))/(p2*p3*(-1 + x)*(1 + x)) + (4*l7*(-x3 + x4 - 3*x2*xi2 + 3*x3*xi2 - 3*x4*xi2 + xi3 + 3*x2*xi3 - 2*x3*xi3 + x4*xi3 + x2*xi4 - xi5 - x2*xi5 + xi7 + 3*xi2*x - 2*xi3*x - xi4*x))/(xi3*p2*p3*(-1 + x)*x) - (4*l6*(-x3 + x2*xi2 + 3*x3*xi2 - 4*x2*xi3 + xi4 + x2*xi4 - 4*xi5 + xi6 + 3*xi2*x - 4*xi3*x + 7*xi4*x - 4*xi5*x))/(xi3*p2*p3*x) + (0.3333333333333333*(-12*x3 + 5*x2*xi2 - 24*x3*xi2 - 29*x2*xi3 - 19*xi4 - 5*xi5 + 12*xi2*x + 2*xi3*x + 58*xi4*x + 12*x3*xi))/(xi3*p3*x*(-1 + xi))) + l4*((-4*l5*(-x2 + 3*xi2 + 3*x2*xi2 - xi4))/(xi3*p2*p3) + (1.3333333333333333*(5*x2 - 19*xi2 + 29*x2*xi2 + 5*xi4))/(p2*p3*x*xi) + (8*l6*(x2 + xi2 + x2*xi2 + xi4 - 4*xi3*x - 4*x*xi))/(p2*p3*x*xi) + (8*l7*(x2 + xi2 + x2*xi2 + xi4 + 4*xi3*x + 4*x*xi))/(p2*p3*x*xi)) + ln2*((4*l3*(-x2 + 3*xi2 + 3*x2*xi2 - xi4))/(xi3*p2*p3) - (4*l5*(-x2 + 3*xi2 + 3*x2*xi2 - xi4))/(xi3*p2*p3) - (16*l4*(x2 + xi2 + x2*xi2 + xi4))/(p2*p3*x*xi) + (1.3333333333333333*(5*x2 - 19*xi2 + 29*x2*xi2 + 5*xi4))/(p2*p3*x*xi) + (8*l6*(x2 + xi2 + x2*xi2 + xi4 - 4*xi3*x - 4*x*xi))/(p2*p3*x*xi) + (8*l7*(x2 + xi2 + x2*xi2 + xi4 + 4*xi3*x + 4*x*xi))/(p2*p3*x*xi));
-            }
-        }
+      const double x2 = x * x;
+      const double x3 = x * x2;
+      const double x4 = x * x3;
+      const double x5 = pow(x, 5);
+      const double xi2 = xi * xi;
+      const double xi4 = xi2 * xi2;
+      const double l1 = log(1 - (-1 + x)/x);
+      const double l2 = log(1 - x);
+      const double l3 = log(x);
+      const double l4 = log(1 + x);
+      const double l5 = log(1 - x/(-1 + x));
+      const double l6 = log(1 - 1/(1 + x));
+      const double l7 = log(1 - x/(1 + x));
+      const double d1 = dilog(1 - x);
+      const double d2 = dilog((-1 + x)/x);
+      const double d3 = dilog(x/(-1 + x));
+      const double d4 = dilog(1/(1 + x));
+      const double d5 = dilog(x/(1 + x));
+      const double l2p2 = l2 * l2;
+      const double l3p2 = l3 * l3;
+      return -24.22222222222222/((-1 + x)*(1 + x)) - (8*d1)/((-1 + x)*(1 + x)) - (12*d2)/((-1 + x)*(1 + x)) - (4*d3)/((-1 + x)*(1 + x)) - (8*d4)/((-1 + x)*(1 + x)) + (8*d5)/((-1 + x)*(1 + x)) + (33.333333333333336*l3)/((-1 + x)*(1 + x)) - (12*l2*l3)/((-1 + x)*(1 + x)) - (8*l3*l4)/((-1 + x)*(1 + x)) - (2*l2p2)/((-1 + x)*(1 + x)) - (14*l3p2)/((-1 + x)*(1 + x)) - (2*Pi2)/((-1 + x)*(1 + x)) - (5.555555555555555*x2)/((-1 + x)*(1 + x)) + (8*d1*x2)/((-1 + x)*(1 + x)) + (12*d2*x2)/((-1 + x)*(1 + x)) + (4*d3*x2)/((-1 + x)*(1 + x)) + (8*d4*x2)/((-1 + x)*(1 + x)) - (8*d5*x2)/((-1 + x)*(1 + x)) + (25.333333333333332*l3*x2)/((-1 + x)*(1 + x)) + (12*l2*l3*x2)/((-1 + x)*(1 + x)) + (8*l3*l4*x2)/((-1 + x)*(1 + x)) + (2*l2p2*x2)/((-1 + x)*(1 + x)) + (14*l3p2*x2)/((-1 + x)*(1 + x)) + (2*Pi2*x2)/((-1 + x)*(1 + x)) - (24.22222222222222*x3)/((-1 + x)*(1 + x)) - (8*d1*x3)/((-1 + x)*(1 + x)) - (12*d2*x3)/((-1 + x)*(1 + x)) - (4*d3*x3)/((-1 + x)*(1 + x)) + (8*d4*x3)/((-1 + x)*(1 + x)) - (8*d5*x3)/((-1 + x)*(1 + x)) + (14.666666666666666*l3*x3)/((-1 + x)*(1 + x)) - (12*l2*l3*x3)/((-1 + x)*(1 + x)) + (8*l3*l4*x3)/((-1 + x)*(1 + x)) - (2*l2p2*x3)/((-1 + x)*(1 + x)) + (10*l3p2*x3)/((-1 + x)*(1 + x)) - (2*Pi2*x3)/((-1 + x)*(1 + x)) + (8*d1*x4)/((-1 + x)*(1 + x)) + (12*d2*x4)/((-1 + x)*(1 + x)) + (4*d3*x4)/((-1 + x)*(1 + x)) + (8*d4*x4)/((-1 + x)*(1 + x)) - (8*d5*x4)/((-1 + x)*(1 + x)) - (58.666666666666664*l3*x4)/((-1 + x)*(1 + x)) + (12*l2*l3*x4)/((-1 + x)*(1 + x)) + (8*l3*l4*x4)/((-1 + x)*(1 + x)) + (2*l2p2*x4)/((-1 + x)*(1 + x)) - (2*l3p2*x4)/((-1 + x)*(1 + x)) + (2*Pi2*x4)/((-1 + x)*(1 + x)) - (17.555555555555557*xi2)/((-1 + x)*(1 + x)) - (24*d1*xi2)/((-1 + x)*(1 + x)) - (36*d2*xi2)/((-1 + x)*(1 + x)) - (12*d3*xi2)/((-1 + x)*(1 + x)) - (24*d4*xi2)/((-1 + x)*(1 + x)) + (24*d5*xi2)/((-1 + x)*(1 + x)) - (6*l1*xi2)/((-1 + x)*(1 + x)) - (14*l2*xi2)/((-1 + x)*(1 + x)) + (60.666666666666664*l3*xi2)/((-1 + x)*(1 + x)) - (36*l2*l3*xi2)/((-1 + x)*(1 + x)) - (8*l4*xi2)/((-1 + x)*(1 + x)) - (24*l3*l4*xi2)/((-1 + x)*(1 + x)) + (2*l5*xi2)/((-1 + x)*(1 + x)) - (4*l6*xi2)/((-1 + x)*(1 + x)) - (4*l7*xi2)/((-1 + x)*(1 + x)) - (6*l2p2*xi2)/((-1 + x)*(1 + x)) - (42*l3p2*xi2)/((-1 + x)*(1 + x)) - (6*Pi2*xi2)/((-1 + x)*(1 + x)) - (5.111111111111111*xi2)/(x2*(-1 + x)*(1 + x)) + (6*l1*xi2)/(x2*(-1 + x)*(1 + x)) + (6*l2*xi2)/(x2*(-1 + x)*(1 + x)) + (3.3333333333333335*l3*xi2)/(x2*(-1 + x)*(1 + x)) + (4*l4*xi2)/(x2*(-1 + x)*(1 + x)) - (2*l5*xi2)/(x2*(-1 + x)*(1 + x)) + (4*l7*xi2)/(x2*(-1 + x)*(1 + x)) + (25.973333333333333*x2*xi2)/((-1 + x)*(1 + x)) + (8*d1*x2*xi2)/((-1 + x)*(1 + x)) + (12*d2*x2*xi2)/((-1 + x)*(1 + x)) + (4*d3*x2*xi2)/((-1 + x)*(1 + x)) + (8*d4*x2*xi2)/((-1 + x)*(1 + x)) - (8*d5*x2*xi2)/((-1 + x)*(1 + x)) - (6*l1*x2*xi2)/((-1 + x)*(1 + x)) + (2*l2*x2*xi2)/((-1 + x)*(1 + x)) + (68.13333333333334*l3*x2*xi2)/((-1 + x)*(1 + x)) + (12*l2*l3*x2*xi2)/((-1 + x)*(1 + x)) + (8*l3*l4*x2*xi2)/((-1 + x)*(1 + x)) + (2*l5*x2*xi2)/((-1 + x)*(1 + x)) + (4*l6*x2*xi2)/((-1 + x)*(1 + x)) - (4*l7*x2*xi2)/((-1 + x)*(1 + x)) + (2*l2p2*x2*xi2)/((-1 + x)*(1 + x)) + (46*l3p2*x2*xi2)/((-1 + x)*(1 + x)) + (2*Pi2*x2*xi2)/((-1 + x)*(1 + x)) - (0.64*xi2)/(x3*(-1 + x)*(1 + x)) - (6*l1*xi2)/(x3*(-1 + x)*(1 + x)) - (6*l2*xi2)/(x3*(-1 + x)*(1 + x)) - (6*l3*xi2)/(x3*(-1 + x)*(1 + x)) + (4*l4*xi2)/(x3*(-1 + x)*(1 + x)) + (2*l5*xi2)/(x3*(-1 + x)*(1 + x)) + (4*l7*xi2)/(x3*(-1 + x)*(1 + x)) - (45.55555555555556*x3*xi2)/((-1 + x)*(1 + x)) - (16*d1*x3*xi2)/((-1 + x)*(1 + x)) - (24*d2*x3*xi2)/((-1 + x)*(1 + x)) - (8*d3*x3*xi2)/((-1 + x)*(1 + x)) + (16*d4*x3*xi2)/((-1 + x)*(1 + x)) - (16*d5*x3*xi2)/((-1 + x)*(1 + x)) - (8*l2*x3*xi2)/((-1 + x)*(1 + x)) + (30.666666666666668*l3*x3*xi2)/((-1 + x)*(1 + x)) - (24*l2*l3*x3*xi2)/((-1 + x)*(1 + x)) + (4*l4*x3*xi2)/((-1 + x)*(1 + x)) + (16*l3*l4*x3*xi2)/((-1 + x)*(1 + x)) + (4*l6*x3*xi2)/((-1 + x)*(1 + x)) - (4*l2p2*x3*xi2)/((-1 + x)*(1 + x)) + (20*l3p2*x3*xi2)/((-1 + x)*(1 + x)) - (4*Pi2*x3*xi2)/((-1 + x)*(1 + x)) - (3.3066666666666666*x4*xi2)/((-1 + x)*(1 + x)) + (16*d1*x4*xi2)/((-1 + x)*(1 + x)) + (24*d2*x4*xi2)/((-1 + x)*(1 + x)) + (8*d3*x4*xi2)/((-1 + x)*(1 + x)) + (16*d4*x4*xi2)/((-1 + x)*(1 + x)) - (16*d5*x4*xi2)/((-1 + x)*(1 + x)) + (8*l2*x4*xi2)/((-1 + x)*(1 + x)) - (126.13333333333334*l3*x4*xi2)/((-1 + x)*(1 + x)) + (24*l2*l3*x4*xi2)/((-1 + x)*(1 + x)) + (4*l4*x4*xi2)/((-1 + x)*(1 + x)) + (16*l3*l4*x4*xi2)/((-1 + x)*(1 + x)) + (4*l6*x4*xi2)/((-1 + x)*(1 + x)) + (4*l2p2*x4*xi2)/((-1 + x)*(1 + x)) - (4*l3p2*x4*xi2)/((-1 + x)*(1 + x)) + (4*Pi2*x4*xi2)/((-1 + x)*(1 + x)) - (55.85333333333333*xi4)/((-1 + x)*(1 + x)) - (32*d1*xi4)/((-1 + x)*(1 + x)) - (48*d2*xi4)/((-1 + x)*(1 + x)) - (16*d3*xi4)/((-1 + x)*(1 + x)) - (32*d4*xi4)/((-1 + x)*(1 + x)) + (32*d5*xi4)/((-1 + x)*(1 + x)) - (9*l1*xi4)/((-1 + x)*(1 + x)) - (37*l2*xi4)/((-1 + x)*(1 + x)) + (77.26666666666667*l3*xi4)/((-1 + x)*(1 + x)) - (48*l2*l3*xi4)/((-1 + x)*(1 + x)) - (20*l4*xi4)/((-1 + x)*(1 + x)) - (32*l3*l4*xi4)/((-1 + x)*(1 + x)) + (3*l5*xi4)/((-1 + x)*(1 + x)) - (14*l6*xi4)/((-1 + x)*(1 + x)) - (6*l7*xi4)/((-1 + x)*(1 + x)) - (8*l2p2*xi4)/((-1 + x)*(1 + x)) - (72*l3p2*xi4)/((-1 + x)*(1 + x)) - (8*Pi2*xi4)/((-1 + x)*(1 + x)) + (0.1111111111111111*xi4)/(x2*(-1 + x)*(1 + x)) + (15*l1*xi4)/(x2*(-1 + x)*(1 + x)) + (15*l2*xi4)/(x2*(-1 + x)*(1 + x)) + (7.266666666666667*l3*xi4)/(x2*(-1 + x)*(1 + x)) + (10*l4*xi4)/(x2*(-1 + x)*(1 + x)) - (5*l5*xi4)/(x2*(-1 + x)*(1 + x)) + (10*l7*xi4)/(x2*(-1 + x)*(1 + x)) + (65.36843537414966*x2*xi4)/((-1 + x)*(1 + x)) + (8*d1*x2*xi4)/((-1 + x)*(1 + x)) + (12*d2*x2*xi4)/((-1 + x)*(1 + x)) + (4*d3*x2*xi4)/((-1 + x)*(1 + x)) + (8*d4*x2*xi4)/((-1 + x)*(1 + x)) - (8*d5*x2*xi4)/((-1 + x)*(1 + x)) - (12*l1*x2*xi4)/((-1 + x)*(1 + x)) + (114.64761904761905*l3*x2*xi4)/((-1 + x)*(1 + x)) + (12*l2*l3*x2*xi4)/((-1 + x)*(1 + x)) - (2*l4*x2*xi4)/((-1 + x)*(1 + x)) + (8*l3*l4*x2*xi4)/((-1 + x)*(1 + x)) + (4*l5*x2*xi4)/((-1 + x)*(1 + x)) + (6*l6*x2*xi4)/((-1 + x)*(1 + x)) - (8*l7*x2*xi4)/((-1 + x)*(1 + x)) + (2*l2p2*x2*xi4)/((-1 + x)*(1 + x)) + (78*l3p2*x2*xi4)/((-1 + x)*(1 + x)) + (2*Pi2*x2*xi4)/((-1 + x)*(1 + x)) - (2.747120181405896*xi4)/(x3*(-1 + x)*(1 + x)) - (9*l1*xi4)/(x3*(-1 + x)*(1 + x)) - (9*l2*xi4)/(x3*(-1 + x)*(1 + x)) - (6.333333333333333*l3*xi4)/(x3*(-1 + x)*(1 + x)) + (6*l4*xi4)/(x3*(-1 + x)*(1 + x)) + (3*l5*xi4)/(x3*(-1 + x)*(1 + x)) + (6*l7*xi4)/(x3*(-1 + x)*(1 + x)) - (64.33333333333333*x3*xi4)/((-1 + x)*(1 + x)) - (24*d1*x3*xi4)/((-1 + x)*(1 + x)) - (36*d2*x3*xi4)/((-1 + x)*(1 + x)) - (12*d3*x3*xi4)/((-1 + x)*(1 + x)) + (24*d4*x3*xi4)/((-1 + x)*(1 + x)) - (24*d5*x3*xi4)/((-1 + x)*(1 + x)) - (20*l2*x3*xi4)/((-1 + x)*(1 + x)) + (48.4*l3*x3*xi4)/((-1 + x)*(1 + x)) - (36*l2*l3*x3*xi4)/((-1 + x)*(1 + x)) + (10*l4*x3*xi4)/((-1 + x)*(1 + x)) + (24*l3*l4*x3*xi4)/((-1 + x)*(1 + x)) + (10*l6*x3*xi4)/((-1 + x)*(1 + x)) - (6*l2p2*x3*xi4)/((-1 + x)*(1 + x)) + (30*l3p2*x3*xi4)/((-1 + x)*(1 + x)) - (6*Pi2*x3*xi4)/((-1 + x)*(1 + x)) - (2.7777777777777777*xi4)/(x4*(-1 + x)*(1 + x)) + (3*l1*xi4)/(x4*(-1 + x)*(1 + x)) + (3*l2*xi4)/(x4*(-1 + x)*(1 + x)) + (2.7333333333333334*l3*xi4)/(x4*(-1 + x)*(1 + x)) + (2*l4*xi4)/(x4*(-1 + x)*(1 + x)) - (l5*xi4)/(x4*(-1 + x)*(1 + x)) + (2*l7*xi4)/(x4*(-1 + x)*(1 + x)) - (6.84843537414966*x4*xi4)/((-1 + x)*(1 + x)) + (24*d1*x4*xi4)/((-1 + x)*(1 + x)) + (36*d2*x4*xi4)/((-1 + x)*(1 + x)) + (12*d3*x4*xi4)/((-1 + x)*(1 + x)) + (24*d4*x4*xi4)/((-1 + x)*(1 + x)) - (24*d5*x4*xi4)/((-1 + x)*(1 + x)) + (20*l2*x4*xi4)/((-1 + x)*(1 + x)) - (198.9142857142857*l3*x4*xi4)/((-1 + x)*(1 + x)) + (36*l2*l3*x4*xi4)/((-1 + x)*(1 + x)) + (10*l4*x4*xi4)/((-1 + x)*(1 + x)) + (24*l3*l4*x4*xi4)/((-1 + x)*(1 + x)) + (10*l6*x4*xi4)/((-1 + x)*(1 + x)) + (6*l2p2*x4*xi4)/((-1 + x)*(1 + x)) - (6*l3p2*x4*xi4)/((-1 + x)*(1 + x)) + (6*Pi2*x4*xi4)/((-1 + x)*(1 + x)) - (0.23510204081632652*xi4)/(x5*(-1 + x)*(1 + x)) - (3*l1*xi4)/(x5*(-1 + x)*(1 + x)) - (3*l2*xi4)/(x5*(-1 + x)*(1 + x)) - (3*l3*xi4)/(x5*(-1 + x)*(1 + x)) + (2*l4*xi4)/(x5*(-1 + x)*(1 + x)) + (l5*xi4)/(x5*(-1 + x)*(1 + x)) + (2*l7*xi4)/(x5*(-1 + x)*(1 + x)) + (8*d1)/((-1 + x)*x*(1 + x)) + (12*d2)/((-1 + x)*x*(1 + x)) + (4*d3)/((-1 + x)*x*(1 + x)) - (8*d4)/((-1 + x)*x*(1 + x)) + (8*d5)/((-1 + x)*x*(1 + x)) + (12*l2*l3)/((-1 + x)*x*(1 + x)) - (8*l3*l4)/((-1 + x)*x*(1 + x)) + (2*l2p2)/((-1 + x)*x*(1 + x)) + (6*l3p2)/((-1 + x)*x*(1 + x)) + (2*Pi2)/((-1 + x)*x*(1 + x)) + (23.75111111111111*xi2)/((-1 + x)*x*(1 + x)) + (8*d1*xi2)/((-1 + x)*x*(1 + x)) + (12*d2*xi2)/((-1 + x)*x*(1 + x)) + (4*d3*xi2)/((-1 + x)*x*(1 + x)) - (8*d4*xi2)/((-1 + x)*x*(1 + x)) + (8*d5*xi2)/((-1 + x)*x*(1 + x)) - (6*l1*xi2)/((-1 + x)*x*(1 + x)) + (2*l2*xi2)/((-1 + x)*x*(1 + x)) - (32.666666666666664*l3*xi2)/((-1 + x)*x*(1 + x)) + (12*l2*l3*xi2)/((-1 + x)*x*(1 + x)) - (8*l3*l4*xi2)/((-1 + x)*x*(1 + x)) + (2*l5*xi2)/((-1 + x)*x*(1 + x)) - (4*l6*xi2)/((-1 + x)*x*(1 + x)) + (4*l7*xi2)/((-1 + x)*x*(1 + x)) + (2*l2p2*xi2)/((-1 + x)*x*(1 + x)) - (10*l3p2*xi2)/((-1 + x)*x*(1 + x)) + (2*Pi2*xi2)/((-1 + x)*x*(1 + x)) + (29.204444444444444*xi4)/((-1 + x)*x*(1 + x)) + (16*d1*xi4)/((-1 + x)*x*(1 + x)) + (24*d2*xi4)/((-1 + x)*x*(1 + x)) + (8*d3*xi4)/((-1 + x)*x*(1 + x)) - (16*d4*xi4)/((-1 + x)*x*(1 + x)) + (16*d5*xi4)/((-1 + x)*x*(1 + x)) - (3*l1*xi4)/((-1 + x)*x*(1 + x)) + (9*l2*xi4)/((-1 + x)*x*(1 + x)) - (66.33333333333333*l3*xi4)/((-1 + x)*x*(1 + x)) + (24*l2*l3*xi4)/((-1 + x)*x*(1 + x)) - (4*l4*xi4)/((-1 + x)*x*(1 + x)) - (16*l3*l4*xi4)/((-1 + x)*x*(1 + x)) + (l5*xi4)/((-1 + x)*x*(1 + x)) - (6*l6*xi4)/((-1 + x)*x*(1 + x)) + (2*l7*xi4)/((-1 + x)*x*(1 + x)) + (4*l2p2*xi4)/((-1 + x)*x*(1 + x)) - (20*l3p2*xi4)/((-1 + x)*x*(1 + x)) + (4*Pi2*xi4)/((-1 + x)*x*(1 + x)) - (5.555555555555555*x)/((-1 + x)*(1 + x)) + (8*d1*x)/((-1 + x)*(1 + x)) + (12*d2*x)/((-1 + x)*(1 + x)) + (4*d3*x)/((-1 + x)*(1 + x)) - (8*d4*x)/((-1 + x)*(1 + x)) + (8*d5*x)/((-1 + x)*(1 + x)) - (14.666666666666666*l3*x)/((-1 + x)*(1 + x)) + (12*l2*l3*x)/((-1 + x)*(1 + x)) - (8*l3*l4*x)/((-1 + x)*(1 + x)) + (2*l2p2*x)/((-1 + x)*(1 + x)) - (10*l3p2*x)/((-1 + x)*(1 + x)) + (2*Pi2*x)/((-1 + x)*(1 + x)) + (22.444444444444443*xi2*x)/((-1 + x)*(1 + x)) + (8*d1*xi2*x)/((-1 + x)*(1 + x)) + (12*d2*xi2*x)/((-1 + x)*(1 + x)) + (4*d3*xi2*x)/((-1 + x)*(1 + x)) - (8*d4*xi2*x)/((-1 + x)*(1 + x)) + (8*d5*xi2*x)/((-1 + x)*(1 + x)) + (6*l1*xi2*x)/((-1 + x)*(1 + x)) + (14*l2*xi2*x)/((-1 + x)*(1 + x)) + (6*l3*xi2*x)/((-1 + x)*(1 + x)) + (12*l2*l3*xi2*x)/((-1 + x)*(1 + x)) - (8*l4*xi2*x)/((-1 + x)*(1 + x)) - (8*l3*l4*xi2*x)/((-1 + x)*(1 + x)) - (2*l5*xi2*x)/((-1 + x)*(1 + x)) - (4*l6*xi2*x)/((-1 + x)*(1 + x)) - (4*l7*xi2*x)/((-1 + x)*(1 + x)) + (2*l2p2*xi2*x)/((-1 + x)*(1 + x)) - (10*l3p2*xi2*x)/((-1 + x)*(1 + x)) + (2*Pi2*xi2*x)/((-1 + x)*(1 + x)) + (38.111111111111114*xi4*x)/((-1 + x)*(1 + x)) + (8*d1*xi4*x)/((-1 + x)*(1 + x)) + (12*d2*xi4*x)/((-1 + x)*(1 + x)) + (4*d3*xi4*x)/((-1 + x)*(1 + x)) - (8*d4*xi4*x)/((-1 + x)*(1 + x)) + (8*d5*xi4*x)/((-1 + x)*(1 + x)) + (12*l1*xi4*x)/((-1 + x)*(1 + x)) + (24*l2*xi4*x)/((-1 + x)*(1 + x)) + (26.266666666666666*l3*xi4*x)/((-1 + x)*(1 + x)) + (12*l2*l3*xi4*x)/((-1 + x)*(1 + x)) - (14*l4*xi4*x)/((-1 + x)*(1 + x)) - (8*l3*l4*xi4*x)/((-1 + x)*(1 + x)) - (4*l5*xi4*x)/((-1 + x)*(1 + x)) - (6*l6*xi4*x)/((-1 + x)*(1 + x)) - (8*l7*xi4*x)/((-1 + x)*(1 + x)) + (2*l2p2*xi4*x)/((-1 + x)*(1 + x)) - (10*l3p2*xi4*x)/((-1 + x)*(1 + x)) + (2*Pi2*xi4*x)/((-1 + x)*(1 + x));
     }
 
-    double Pgpd1gg_CATFnf(double const& x, double const& xi)
+    double Pgpd1gg_CATFnf_small(double const& x, double const& xi)
     {
-      if (x < 0)
-        return - Pgpd1gg_CATFnf(- x, xi);
-      if (x == 0)
-        return 0;
-      if (xi < 1)
-        {
-          if (x >= 1)
-            return 0;
-          if (x > xi && xi < 1e-2 && xi < 1e-2 * x)
-            {
-              // small-xi series (to xi^4) at fixed x
-              const double x2 = x * x;
-              const double x3 = x * x2;
-              const double x4 = x * x3;
-              const double xi2 = xi * xi;
-              const double xi4 = xi2 * xi2;
-              const double l1 = log(x);
-              return 34.666666666666664*xi2 - 16*l1*xi2 - (0.8888888888888888*xi2)/x2 + 40.888888888888886*x2*xi2 + 43.111111111111114*xi4 - 26.666666666666668*l1*xi4 - (2.6666666666666665*xi4)/x2 + 61.333333333333336*x2*xi4 + (0.4444444444444444*xi4)/x3 - (0.08888888888888889*xi4)/x4 - 37.333333333333336/(-1 + x) + (5.333333333333333*l1)/(-1 + x) - (37.333333333333336*x2)/(-1 + x) - (5.333333333333333*l1*x2)/(-1 + x) + (20.444444444444443*x3)/(-1 + x) - (24*xi2)/x - (5.333333333333333*l1*xi2)/x - (35.55555555555556*xi4)/x - (10.666666666666666*l1*xi4)/x + 20.444444444444443/((-1 + x)*x) - 32.888888888888886*xi2*x - 10.666666666666666*l1*xi2*x - 48.8*xi4*x - 16*l1*xi4*x + (42.666666666666664*x)/(-1 + x);
-            }
-          else if (x > xi)
-            {
-              const double x2 = x * x;
-              const double x3 = x * x2;
-              const double x4 = x * x3;
-              const double xi2 = xi * xi;
-              const double xi4 = xi2 * xi2;
-              const double p1 = pow(-1 + xi, 2);
-              const double p2 = pow(1 + xi, 2);
-              const double p3 = pow(x + xi, 2);
-              const double p4 = pow(x - xi, 2);
-              const double l1 = log(1 - xi);
-              const double l2 = log(x - xi);
-              const double l3 = log(1 + xi);
-              const double l4 = log(x + xi);
-              return (0.8888888888888888*(23 + 54*x2 - 45*x3 + 23*x4 - 25*xi2 - 25*x2*xi2 + 10*xi4 - 45*x + 30*xi2*x))/(p1*p2*(-1 + x)*x) + (1.3333333333333333*l3*p3)/(p1*x*xi) - (1.3333333333333333*l4*p3)/(p1*x*xi) - (1.3333333333333333*l1*p4)/(p2*x*xi) + (1.3333333333333333*l2*p4)/(p2*x*xi);
-            }
-          else
-            {
-              const double ln2 = log(2.);
-              const double x2 = x * x;
-              const double x4 = x2 * x2;
-              const double xi2 = xi * xi;
-              const double xi3 = xi * xi2;
-              const double xi4 = xi * xi3;
-              const double p1 = pow(-1 + xi, 2);
-              const double p2 = pow(1 + xi, 2);
-              const double p3 = pow(x + xi, 2);
-              const double p4 = pow(x - xi, 2);
-              const double l1 = log(xi);
-              const double l2 = log(1 + xi);
-              const double l3 = log(-x + xi);
-              const double l4 = log(x + xi);
-              return (2.6666666666666665*l2*(x2 + xi2))/(p1*x*xi) - (5.333333333333333*l1*(x2 + xi2 + x2*xi2 + xi4))/(p1*p2*x*xi) - (5.333333333333333*ln2*(x2 + xi2 + x2*xi2 + xi4))/(p1*p2*x*xi) + (1.3333333333333333*l4*p3)/(p2*x*xi) + (1.3333333333333333*l3*p4)/(p2*x*xi) + (0.8888888888888888*(8*x2 - 8*x4 - 9*xi2 - x2*xi2 + 16*xi3 - 6*x2*xi3 + 10*xi4 - 23*xi - x2*xi + 14*x4*xi))/(p2*(-1 + x)*x*(1 + x)*(-1 + xi)*xi);
-            }
-        }
-      else
-        {
-          if (x >= xi)
-            return 0;
-          if (x < 1)
-            {
-              const double ln2 = log(2.);
-              const double x2 = x * x;
-              const double x4 = x2 * x2;
-              const double xi2 = xi * xi;
-              const double xi3 = xi * xi2;
-              const double xi4 = xi * xi3;
-              const double p1 = pow(-1 + xi, 2);
-              const double p2 = pow(1 + xi, 2);
-              const double p3 = pow(x + xi, 2);
-              const double p4 = pow(x - xi, 2);
-              const double l1 = log(xi);
-              const double l2 = log(1 + xi);
-              const double l3 = log(-x + xi);
-              const double l4 = log(x + xi);
-              return (2.6666666666666665*l2*(x2 + xi2))/(p1*x*xi) - (5.333333333333333*l1*(x2 + xi2 + x2*xi2 + xi4))/(p1*p2*x*xi) - (5.333333333333333*ln2*(x2 + xi2 + x2*xi2 + xi4))/(p1*p2*x*xi) + (1.3333333333333333*l4*p3)/(p2*x*xi) + (1.3333333333333333*l3*p4)/(p2*x*xi) + (0.8888888888888888*(8*x2 - 8*x4 - 9*xi2 - x2*xi2 + 16*xi3 - 6*x2*xi3 + 10*xi4 - 23*xi - x2*xi + 14*x4*xi))/(p2*(-1 + x)*x*(1 + x)*(-1 + xi)*xi);
-            }
-          else
-            {
-              const double ln2 = log(2.);
-              const double x2 = x * x;
-              const double x3 = x * x2;
-              const double x4 = x * x3;
-              const double x5 = pow(x, 5);
-              const double xi2 = xi * xi;
-              const double xi3 = xi * xi2;
-              const double xi4 = xi * xi3;
-              const double xi5 = pow(xi, 5);
-              const double p1 = pow(-1 + xi, 2);
-              const double p2 = pow(1 + xi, 2);
-              const double p3 = pow(x + xi, 2);
-              const double p4 = pow(x - xi, 2);
-              const double l1 = log(-1 + xi);
-              const double l2 = log(xi);
-              const double l3 = log(1 + xi);
-              const double l4 = log(x + xi);
-              return (-5.333333333333333*l2*(x2 + xi2 + x2*xi2 + xi4))/(p1*p2*x*xi) - (5.333333333333333*ln2*(x2 + xi2 + x2*xi2 + xi4))/(p1*p2*x*xi) + (2.6666666666666665*l4*(1 + xi2)*p3)/(p1*p2*x*xi) + (1.3333333333333333*l3*p4)/(p1*x*xi) + (1.3333333333333333*l1*p4)/(p2*x*xi) - (0.8888888888888888*(8*x2 - 8*x4 + 14*xi2 - 14*x4*xi2 - 25*x3*xi3 - 6*xi4 + 6*x2*xi4 + 5*xi3*x + 10*xi5*x + 9*x3*xi + 23*x5*xi - 22*x*xi))/(p1*p2*(-1 + x)*x*(1 + x)*xi);
-            }
-        }
+      const double x2 = x * x;
+      const double x3 = x * x2;
+      const double x4 = x * x3;
+      const double xi2 = xi * xi;
+      const double xi4 = xi2 * xi2;
+      const double l1 = log(x);
+      return 34.666666666666664*xi2 - 16*l1*xi2 - (0.8888888888888888*xi2)/x2 + 40.888888888888886*x2*xi2 + 43.111111111111114*xi4 - 26.666666666666668*l1*xi4 - (2.6666666666666665*xi4)/x2 + 61.333333333333336*x2*xi4 + (0.4444444444444444*xi4)/x3 - (0.08888888888888889*xi4)/x4 - 37.333333333333336/(-1 + x) + (5.333333333333333*l1)/(-1 + x) - (37.333333333333336*x2)/(-1 + x) - (5.333333333333333*l1*x2)/(-1 + x) + (20.444444444444443*x3)/(-1 + x) - (24*xi2)/x - (5.333333333333333*l1*xi2)/x - (35.55555555555556*xi4)/x - (10.666666666666666*l1*xi4)/x + 20.444444444444443/((-1 + x)*x) - 32.888888888888886*xi2*x - 10.666666666666666*l1*xi2*x - 48.8*xi4*x - 16*l1*xi4*x + (42.666666666666664*x)/(-1 + x);
     }
 
-    double Pgpd1gg_CFTFnf(double const& x, double const& xi)
+    double Pgpd1gg_CFTFnf_small(double const& x, double const& xi)
     {
-      if (x < 0)
-        return - Pgpd1gg_CFTFnf(- x, xi);
-      if (x == 0)
-        return 0;
-      if (xi < 1)
-        {
-          if (x >= 1)
-            return 0;
-          if (x > xi && xi < 1e-2 && xi < 1e-2 * x)
-            {
-              // small-xi series (to xi^4) at fixed x
-              const double x2 = x * x;
-              const double x3 = x * x2;
-              const double x4 = x * x3;
-              const double xi2 = xi * xi;
-              const double xi4 = xi2 * xi2;
-              const double l1 = log(x);
-              const double l1p2 = l1 * l1;
-              return -64 - 24*l1 - 8*l1p2 + 26.666666666666668*x2 - 100*xi2 - 80*l1*xi2 - 24*l1p2*xi2 - (1.3333333333333333*xi2)/x2 - (2.6666666666666665*l1*xi2)/x2 + 53.333333333333336*x2*xi2 - 142.66666666666666*xi4 - 137.33333333333334*l1*xi4 - 40*l1p2*xi4 - (5.333333333333333*xi4)/x2 - (8*l1*xi4)/x2 + 80*x2*xi4 - (1.3333333333333333*xi4)/x3 + (1.3333333333333333*l1*xi4)/x3 + (0.8*xi4)/x4 - (0.26666666666666666*l1*xi4)/x4 + 5.333333333333333/x - (25.333333333333332*xi2)/x - (32*l1*xi2)/x - (8*l1p2*xi2)/x - (48*xi4)/x - (61.333333333333336*l1*xi4)/x - (16*l1p2*xi4)/x + 32*x - 40*l1*x - 8*l1p2*x + 73.33333333333333*xi2*x - 77.33333333333333*l1*xi2*x - 16*l1p2*xi2*x + 116.53333333333333*xi4*x - 114.4*l1*xi4*x - 24*l1p2*xi4*x;
-            }
-          else if (x > xi)
-            {
-              const double x2 = x * x;
-              const double x3 = x * x2;
-              const double xi2 = xi * xi;
-              const double xi3 = xi * xi2;
-              const double p1 = pow(-1 + xi, 2);
-              const double p2 = pow(1 + xi, 2);
-              const double p3 = pow(x + xi, 2);
-              const double p4 = pow(x - xi, 2);
-              const double l1 = log(1 - xi);
-              const double l2 = log(x - xi);
-              const double l3 = log(1 + xi);
-              const double l4 = log(x + xi);
-              const double l1p2 = l1 * l1;
-              const double l2p2 = l2 * l2;
-              const double l3p2 = l3 * l3;
-              const double l4p2 = l4 * l4;
-              return (5.333333333333333*(1 + 3*x2 + 5*x3 - 9*x))/(p1*p2*x) - (2*l3p2*p3)/(p1*x*xi) - (2*l4p2*p3)/(p1*x*xi) + (2*l1p2*p4)/(p2*x*xi) + (2*l2p2*p4)/(p2*x*xi) + (8*l2*(-x2 + xi3 - 3*xi2*x + 2*x2*xi + x*xi))/(p2*x*(-1 + xi)*xi) - (8*l4*(x2 + xi3 + 3*xi2*x + 2*x2*xi + x*xi))/(p1*x*xi*(1 + xi)) + l1*((-4*l2*p4)/(p2*x*xi) - (8*(-x2 + xi3 - 3*xi2*x + 2*x2*xi + x*xi))/(p2*x*(-1 + xi)*xi)) + l3*((4*l4*p3)/(p1*x*xi) + (8*(x2 + xi3 + 3*xi2*x + 2*x2*xi + x*xi))/(p1*x*xi*(1 + xi)));
-            }
-          else
-            {
-              const double ln2 = log(2.);
-              const double p1 = ln2 * ln2;
-              const double x2 = x * x;
-              const double xi2 = xi * xi;
-              const double xi3 = xi * xi2;
-              const double xi4 = xi * xi3;
-              const double p2 = pow(-1 + xi, 2);
-              const double p3 = pow(1 + xi, 2);
-              const double p4 = pow(x + xi, 2);
-              const double p5 = pow(x - xi, 2);
-              const double l1 = log(xi);
-              const double l2 = log(1 + xi);
-              const double l3 = log(-x + xi);
-              const double l4 = log(x + xi);
-              const double l1p2 = l1 * l1;
-              const double l2p2 = l2 * l2;
-              const double l3p2 = l3 * l3;
-              const double l4p2 = l4 * l4;
-              return l1*((-32*(x2 + 2*x2*xi2 + xi4))/(p2*p3*x*xi) - (8*l4*(1 + xi2)*p4)/(p2*p3*x*xi) - (8*l3*(1 + xi2)*p5)/(p2*p3*x*xi)) + ln2*((16*l1*(x2 + xi2 + x2*xi2 + xi4))/(p2*p3*x*xi) - (32*(x2 + 2*x2*xi2 + xi4))/(p2*p3*x*xi) - (8*l4*(1 + xi2)*p4)/(p2*p3*x*xi) - (8*l3*(1 + xi2)*p5)/(p2*p3*x*xi)) - (4*l2p2*(x2 + xi2))/(p2*x*xi) + (8*l1p2*(x2 + xi2 + x2*xi2 + xi4))/(p2*p3*x*xi) + (8*p1*(x2 + xi2 + x2*xi2 + xi4))/(p2*p3*x*xi) + (2*l4p2*p4)/(p3*x*xi) + (2*l3p2*p5)/(p3*x*xi) + (5.333333333333333*(6*x2 + 2*xi2 + 2*xi3 - xi + 3*x2*xi))/(p3*x*(-1 + xi)*xi) + (8*l4*(-x2 + xi3 + 3*xi2*x + 2*x2*xi - x*xi))/(p3*x*(-1 + xi)*xi) + (8*l3*(-x2 + xi3 - 3*xi2*x + 2*x2*xi + x*xi))/(p3*x*(-1 + xi)*xi) + l2*((4*l4*p4)/(p2*x*xi) + (4*l3*p5)/(p2*x*xi) + (16*(x2 + xi3 + 2*x2*xi))/(p2*x*xi*(1 + xi)));
-            }
-        }
-      else
-        {
-          if (x >= xi)
-            return 0;
-          if (x < 1)
-            {
-              const double ln2 = log(2.);
-              const double p1 = ln2 * ln2;
-              const double x2 = x * x;
-              const double xi2 = xi * xi;
-              const double xi3 = xi * xi2;
-              const double xi4 = xi * xi3;
-              const double p2 = pow(-1 + xi, 2);
-              const double p3 = pow(1 + xi, 2);
-              const double p4 = pow(x + xi, 2);
-              const double p5 = pow(x - xi, 2);
-              const double l1 = log(xi);
-              const double l2 = log(1 + xi);
-              const double l3 = log(-x + xi);
-              const double l4 = log(x + xi);
-              const double l1p2 = l1 * l1;
-              const double l2p2 = l2 * l2;
-              const double l3p2 = l3 * l3;
-              const double l4p2 = l4 * l4;
-              return l1*((-32*(x2 + 2*x2*xi2 + xi4))/(p2*p3*x*xi) - (8*l4*(1 + xi2)*p4)/(p2*p3*x*xi) - (8*l3*(1 + xi2)*p5)/(p2*p3*x*xi)) + ln2*((16*l1*(x2 + xi2 + x2*xi2 + xi4))/(p2*p3*x*xi) - (32*(x2 + 2*x2*xi2 + xi4))/(p2*p3*x*xi) - (8*l4*(1 + xi2)*p4)/(p2*p3*x*xi) - (8*l3*(1 + xi2)*p5)/(p2*p3*x*xi)) - (4*l2p2*(x2 + xi2))/(p2*x*xi) + (8*l1p2*(x2 + xi2 + x2*xi2 + xi4))/(p2*p3*x*xi) + (8*p1*(x2 + xi2 + x2*xi2 + xi4))/(p2*p3*x*xi) + (2*l4p2*p4)/(p3*x*xi) + (2*l3p2*p5)/(p3*x*xi) + (5.333333333333333*(6*x2 + 2*xi2 + 2*xi3 - xi + 3*x2*xi))/(p3*x*(-1 + xi)*xi) + (8*l4*(-x2 + xi3 + 3*xi2*x + 2*x2*xi - x*xi))/(p3*x*(-1 + xi)*xi) + (8*l3*(-x2 + xi3 - 3*xi2*x + 2*x2*xi + x*xi))/(p3*x*(-1 + xi)*xi) + l2*((4*l4*p4)/(p2*x*xi) + (4*l3*p5)/(p2*x*xi) + (16*(x2 + xi3 + 2*x2*xi))/(p2*x*xi*(1 + xi)));
-            }
-          else
-            {
-              const double ln2 = log(2.);
-              const double p1 = ln2 * ln2;
-              const double x2 = x * x;
-              const double xi2 = xi * xi;
-              const double xi3 = xi * xi2;
-              const double xi4 = xi * xi3;
-              const double p2 = pow(-1 + xi, 2);
-              const double p3 = pow(1 + xi, 2);
-              const double p4 = pow(x + xi, 2);
-              const double p5 = pow(x - xi, 2);
-              const double l1 = log(-1 + xi);
-              const double l2 = log(xi);
-              const double l3 = log(1 + xi);
-              const double l4 = log(-x + xi);
-              const double l5 = log(x + xi);
-              const double l1p2 = l1 * l1;
-              const double l2p2 = l2 * l2;
-              const double l3p2 = l3 * l3;
-              const double l5p2 = l5 * l5;
-              return l2*((-32*(x2 + 2*x2*xi2 + xi4))/(p2*p3*x*xi) - (8*l5*(1 + xi2)*p4)/(p2*p3*x*xi) - (8*l4*(1 + xi2)*p5)/(p2*p3*x*xi)) + ln2*((16*l2*(x2 + xi2 + x2*xi2 + xi4))/(p2*p3*x*xi) - (32*(x2 + 2*x2*xi2 + xi4))/(p2*p3*x*xi) - (8*l5*(1 + xi2)*p4)/(p2*p3*x*xi) - (8*l4*(1 + xi2)*p5)/(p2*p3*x*xi)) + (8*l2p2*(x2 + xi2 + x2*xi2 + xi4))/(p2*p3*x*xi) + (8*p1*(x2 + xi2 + x2*xi2 + xi4))/(p2*p3*x*xi) + (4*l5p2*(1 + xi2)*p4)/(p2*p3*x*xi) - (2*l3p2*p5)/(p2*x*xi) - (2*l1p2*p5)/(p3*x*xi) - (5.333333333333333*(x - xi)*(2*xi3 + 6*x + 2*xi2*x - 3*xi + 5*x2*xi))/(p2*p3*x*xi) + (16*l5*(x2 + 2*x2*xi2 + xi4 + 3*xi3*x + x*xi))/(p2*p3*x*xi) + l3*((4*l4*p5)/(p2*x*xi) + (8*(x2 + xi3 - 3*xi2*x + 2*x2*xi - x*xi))/(p2*x*xi*(1 + xi))) + l1*((4*l4*p5)/(p3*x*xi) + (8*(-x2 + xi3 - 3*xi2*x + 2*x2*xi + x*xi))/(p3*x*(-1 + xi)*xi));
-            }
-        }
+      const double x2 = x * x;
+      const double x3 = x * x2;
+      const double x4 = x * x3;
+      const double xi2 = xi * xi;
+      const double xi4 = xi2 * xi2;
+      const double l1 = log(x);
+      const double l1p2 = l1 * l1;
+      return -64 - 24*l1 - 8*l1p2 + 26.666666666666668*x2 - 100*xi2 - 80*l1*xi2 - 24*l1p2*xi2 - (1.3333333333333333*xi2)/x2 - (2.6666666666666665*l1*xi2)/x2 + 53.333333333333336*x2*xi2 - 142.66666666666666*xi4 - 137.33333333333334*l1*xi4 - 40*l1p2*xi4 - (5.333333333333333*xi4)/x2 - (8*l1*xi4)/x2 + 80*x2*xi4 - (1.3333333333333333*xi4)/x3 + (1.3333333333333333*l1*xi4)/x3 + (0.8*xi4)/x4 - (0.26666666666666666*l1*xi4)/x4 + 5.333333333333333/x - (25.333333333333332*xi2)/x - (32*l1*xi2)/x - (8*l1p2*xi2)/x - (48*xi4)/x - (61.333333333333336*l1*xi4)/x - (16*l1p2*xi4)/x + 32*x - 40*l1*x - 8*l1p2*x + 73.33333333333333*xi2*x - 77.33333333333333*l1*xi2*x - 16*l1p2*xi2*x + 116.53333333333333*xi4*x - 114.4*l1*xi4*x - 24*l1p2*xi4*x;
     }
-
   }
-  // END generated two-loop singlet kernels
+  // END generated small-xi series
+
+  namespace
+  {
+    // Singlet kernels at y != 1
+    double Pgpd1ps_ker(double const& y, double const& kappa, int const& nf)
+    {
+      if (kappa < 1 && y >= 1)
+        return 0;
+      if (kappa < 1e-2)
+        return 2 * nf * CF * TR * Pgpd1ps_CFTF_small(y, kappa * y);
+      return 2 * nf * AcrossKappaYOne(&TwoLoopKernels::ps, y, kappa, nf);
+    }
+    double Pgpd1qg_ker(double const& y, double const& kappa, int const& nf)
+    {
+      if (kappa < 1 && y >= 1)
+        return 0;
+      if (kappa < 1e-2)
+        return 2 * nf * TR * ( CF * Pgpd1qg_TFCF_small(y, kappa * y) + CA * Pgpd1qg_TFCA_small(y, kappa * y) );
+      return 2 * nf * AcrossKappaYOne(&TwoLoopKernels::qg, y, kappa, nf);
+    }
+    double Pgpd1gq_ker(double const& y, double const& kappa, int const& nf)
+    {
+      if (kappa < 1 && y >= 1)
+        return 0;
+      if (kappa < 1e-2)
+        return CF * CF * Pgpd1gq_CF2_small(y, kappa * y) + CF * CA * Pgpd1gq_CFCA_small(y, kappa * y) + CF * TR * nf * Pgpd1gq_CFTFnf_small(y, kappa * y);
+      return AcrossKappaYOne(&TwoLoopKernels::gq, y, kappa, nf);
+    }
+    double Pgpd1gg_ker(double const& y, double const& kappa, int const& nf)
+    {
+      if (kappa < 1 && y >= 1)
+        return 0;
+      if (kappa < 1e-2)
+        return CA * CA * Pgpd1gg_CA2_small(y, kappa * y) + CA * TR * nf * Pgpd1gg_CATFnf_small(y, kappa * y) + CF * TR * nf * Pgpd1gg_CFTFnf_small(y, kappa * y);
+      return AcrossKappaYOne(&TwoLoopKernels::gg, y, kappa, nf);
+    }
+  }
 
   namespace
   {
@@ -2922,7 +1948,7 @@ namespace apfel
     // kappa = 1: line value (no corner terms)
     if (KappaOne(kappa))
       return (y < 1 ? 2 * _nf * CF * TR * Pgpd1ps_CFTF_line(y) : 0);
-    return 2 * _nf * CF * TR * Pgpd1ps_CFTF(y, kappa * y);
+    return Pgpd1ps_ker(y, kappa, _nf);
   }
 
   //_________________________________________________________________________________
@@ -2936,7 +1962,7 @@ namespace apfel
     const double kappa = 1 / _eta / _extvar;
     if (KappaOne(kappa))
       return (y < 1 ? 2 * _nf * TR * ( CF * Pgpd1qg_TFCF_line(y) + CA * Pgpd1qg_TFCA_line(y) ) : 0) - Singular(y);
-    return 2 * _nf * TR * ( CF * Pgpd1qg_TFCF(y, kappa * y) + CA * Pgpd1qg_TFCA(y, kappa * y) );
+    return Pgpd1qg_ker(y, kappa, _nf);
   }
   double Pgpd1qg::Singular(double const& y) const
   {
@@ -2973,7 +1999,7 @@ namespace apfel
     // kappa = 1: line value (no corner terms)
     if (KappaOne(kappa))
       return (y < 1 ? CF * CF * Pgpd1gq_CF2_line(y) + CF * CA * Pgpd1gq_CFCA_line(y) + CF * TR * _nf * Pgpd1gq_CFTFnf_line(y) : 0);
-    return CF * CF * Pgpd1gq_CF2(y, kappa * y) + CF * CA * Pgpd1gq_CFCA(y, kappa * y) + CF * TR * _nf * Pgpd1gq_CFTFnf(y, kappa * y);
+    return Pgpd1gq_ker(y, kappa, _nf);
   }
 
   //_________________________________________________________________________________
@@ -2991,8 +2017,7 @@ namespace apfel
     // near y = 1: series of the regular part (see NearOne)
     if (NearOne(y, kappa))
       return CA * CA * Pgpd1gg_CA2_near1(y, kappa) + CA * TR * _nf * Pgpd1gg_CATFnf_near1(y, kappa) + CF * TR * _nf * Pgpd1gg_CFTFnf_near1(y, kappa);
-    return CA * CA * Pgpd1gg_CA2(y, kappa * y) + CA * TR * _nf * Pgpd1gg_CATFnf(y, kappa * y) + CF * TR * _nf * Pgpd1gg_CFTFnf(y, kappa * y)
-           - Singular(y);
+    return Pgpd1gg_ker(y, kappa, _nf) - Singular(y);
   }
   double Pgpd1gg::Singular(double const& y) const
   {

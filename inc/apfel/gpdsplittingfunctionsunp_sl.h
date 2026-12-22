@@ -103,24 +103,22 @@ namespace apfel
    * @defgroup NLOunpevk NLO evolution kernels
    * @ingroup GPDUnpSF
    * Two-loop non-singlet kernels in the HDR (hybrid) scheme. With
-   * P(y, kappa) the quark-in-quark kernel P_qq^[1](x = y, xi = kappa y),
-   * the "plus" combination is P(y, kappa) - P(-y, kappa) = P_qq^V + P_qqbar^V
-   * and the "minus" (valence) combination is P(y, kappa) + P(-y, kappa) =
-   * P_qq^V - P_qqbar^V. The singlet kernels below (pure singlet,
-   * quark-gluon, gluon-quark, gluon-gluon) are the entries of the HDR
-   * singlet matrix acting on (F^Sigma, F^g): PQQ = Pgpd1nsp + Pgpd1ps,
-   * PQG = Pgpd1qg, PGQ = Pgpd1gq, PGG = Pgpd1gg. Their regular parts
-   * are generated from the LightConeGPDs two-loop results
-   * (generated part of gpdsplittingfunctionsunp_sl.cc); the delta(1-y) term of
-   * Pgpd1gg follows from the momentum sum rule.
+   * P(y, kappa) the quark-in-quark kernel P_qq^[1](x = y, xi = kappa
+   * y), the "plus" combination is P(y, kappa) - P(-y, kappa) = P_qq^V
+   * + P_qqbar^V and the "minus" (valence) combination is P(y, kappa)
+   * + P(-y, kappa) = P_qq^V - P_qqbar^V. The singlet kernels below
+   * (pure singlet, quark-gluon, gluon-quark, gluon-gluon) are the
+   * entries of the HDR singlet matrix acting on (F^Sigma, F^g): PQQ =
+   * Pgpd1nsp + Pgpd1ps, PQG = Pgpd1qg, PGQ = Pgpd1gq, PGG = Pgpd1gg.
    *
    * At kappa = 1 (x = xi) all GPD kernels (LO and NLO) are taken in
-   * their kappa -> 1 limit as distributions in y: the corner y = kappa
-   * = 1 gives a +-distribution and a finite delta(1-y) term (half the
-   * cusp for the non-singlet and gluon-gluon kernels, a log-enhanced
-   * +-distribution for the NLO quark-gluon kernel, a delta(1-y) term
-   * for the LO quark-gluon kernel), and the regular parts are their
-   * values on the line x = xi (generated "_line" functions).
+   * their kappa -> 1 limit as distributions in y: the corner y =
+   * kappa = 1 gives a +-distribution and a finite delta(1-y) term
+   * (half the cusp for the non-singlet and gluon-gluon kernels, a
+   * log-enhanced +-distribution for the NLO quark-gluon kernel, a
+   * delta(1-y) term for the LO quark-gluon kernel), and the regular
+   * parts are their values on the line x = xi (generated "_line"
+   * functions).
    */
   ///@{
   /**
