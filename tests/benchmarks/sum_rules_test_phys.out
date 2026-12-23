@@ -5,40 +5,40 @@ Tabulating object...
 Checking sum rules at the level of PDFs...
 
 Momentum sum rule: 1
-Total valence sum rule: 3.00006
-Up valence sum rule: 2.00002
-Down valence sum rule: 1.00001
-Strange valence sum rule: 1.14302e-05
+Total valence sum rule: 3.00001
+Up valence sum rule: 2.00001
+Down valence sum rule: 1
+Strange valence sum rule: 8.41478e-07
 
 Checking sum rules at the level of splitting functions...
 
 order: 0
 - Momentum sum rules:
-  * MSR1 = 7.50758e-05
-  * MSR2 = 0.00016892
+  * MSR1 = 1.29197e-06
+  * MSR2 = 2.90693e-06
 - Valence sum rules:
-  * VSR1 = -2.80722e-09
+  * VSR1 = -2.83987e-11
 
 order: 1
 - Momentum sum rules:
-  * MSR1 = 0.000635707
-  * MSR2 = 0.00122867
+  * MSR1 = 8.18483e-06
+  * MSR2 = 1.62804e-06
 - Valence sum rules:
-  * VSR1 = -1.16392e-05
+  * VSR1 = -1.28764e-06
 
 order: 2
 - Momentum sum rules:
-  * MSR1 = -0.0044581
-  * MSR2 = 0.0158203
+  * MSR1 = -0.0121451
+  * MSR2 = 0.00182163
 - Valence sum rules:
-  * VSR1 = -0.00058101
+  * VSR1 = 0.000692497
 
 order: 3
 - Momentum sum rules:
-  * MSR1 = 0.0334757
-  * MSR2 = -0.00795858
+  * MSR1 = -0.000325521
+  * MSR2 = 0.00058583
 - Valence sum rules:
-  * VSR1 = 0.594316
+  * VSR1 = 0.0169369
 
 Checking sum rules at the level of matching functions...
 
@@ -55,25 +55,25 @@ order: 1
 - Momentum sum rule:
   * MSR1 = 0
   * MSR2 = 0
-  * MSR3 (intrinsic heavy flavour) = 0.000389798
+  * MSR3 (intrinsic heavy flavour) = 6.47587e-06
 - Valence sum rule: 
   * VSR1 = 0
   * VSR2 = 0
 
 order: 2
 - Momentum sum rule:
-  * MSR1 = 0.000219601
-  * MSR2 = 7.29538e-05
+  * MSR1 = 1.88989e-06
+  * MSR2 = -4.21969e-08
   * MSR3 (intrinsic heavy flavour) = 0
 - Valence sum rule: 
-  * VSR1 = -1.52829e-07
+  * VSR1 = -2.42834e-09
   * VSR2 = 0
 
 order: 3
 - Momentum sum rule:
-  * MSR1 = -0.000202531
-  * MSR2 = -4.09236e-05
+  * MSR1 = 9.14183e-07
+  * MSR2 = -1.64149e-06
   * MSR3 (intrinsic heavy flavour) = 0
 - Valence sum rule: 
-  * VSR1 = -7.51801e-05
-  * VSR2 = 0.00170422
+  * VSR1 = -4.67253e-06
+  * VSR2 = 4.40273e-05

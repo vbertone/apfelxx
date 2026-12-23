@@ -26,10 +26,10 @@ int main()
   const auto as = [&] (double const& mu) -> double{ return Alphas.Evaluate(mu); };
 
   // x-space grid
-  const apfel::Grid g{{apfel::SubGrid{200, 1e-9, 3}, apfel::SubGrid{100, 1e-1, 3}, apfel::SubGrid{100, 6e-1, 3}, apfel::SubGrid{80, 8.5e-1, 5}}};
+  const apfel::Grid g{{apfel::SubGrid{200, 1e-11, 5}, apfel::SubGrid{100, 1e-1, 5}, apfel::SubGrid{100, 6e-1, 5}, apfel::SubGrid{80, 8.5e-1, 5}}};
 
   // Initialise DGLAP objects
-  const auto DglapObj = InitializeDglapObjectsQCDPhys(g, Thresholds, false, apfel::eps5, true, {0, 0, 0});
+  const auto DglapObj = InitializeDglapObjectsQCDPhys(g, Thresholds, false, apfel::eps5, true);
 
   // Construct the DGLAP objects
   const auto EvolvedPDFs = BuildDglap(DglapObj, apfel::LHToyPDFsPlusMinus, mu0, PerturbativeOrder, as);
@@ -41,7 +41,7 @@ int main()
   const apfel::Set<apfel::Distribution> Dists = TabulatedPDFs.Evaluate(mu);
 
   // Lower integration limit
-  const double xmin = 1e-9;
+  const double xmin = 1e-11;
 
   // Start the checks
   std::cout << "\nChecking sum rules at the level of PDFs..." << std::endl;

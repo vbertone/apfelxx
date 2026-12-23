@@ -487,18 +487,47 @@ namespace apfel
   /* }; */
 
   /**
-   * @brief Space-like O(&alpha;<SUB>s</SUB><SUP>4</SUP>) quark-gluon
-   * unpolarised splitting function. Parameterisation determined in
-   * https://arxiv.org/pdf/2512.10783.pdf
+   * @brief Approximated space-like O(&alpha;<SUB>s</SUB><SUP>4</SUP>)
+   * quark-gluon unpolarised splitting function. Parameterisation
+   * determined in https://arxiv.org/pdf/2512.10783.pdf
    */
-  class P3qg: public Expression
+  class aP3qg: public Expression
   {
   public:
-    P3qg(int const& nf, int const& imod = 0);
+    aP3qg(int const& nf, int const& imod = 0);
     double Regular(double const& x) const;
   private:
     int const _nf;
     int const _imod;
+  };
+
+  /**
+   * @brief Space-like O(&alpha;<SUB>s</SUB><SUP>4</SUP>) quark-gluon
+   * unpolarised splitting function. Parameterisation of the exact
+   * result determined in https://arxiv.org/pdf/2612.35710
+   */
+  class pP3qg: public Expression
+  {
+  public:
+    pP3qg(int const& nf);
+    double Regular(double const& x) const;
+  private:
+    int const _nf;
+  };
+
+  /**
+   * @brief Space-like O(&alpha;<SUB>s</SUB><SUP>4</SUP>) quark-gluon
+   * unpolarised splitting function. Exact result determined in
+   * https://arxiv.org/pdf/2612.35710 in terms of harmonic
+   * polylogarithms up to weight six.
+   */
+  class P3qg: public Expression
+  {
+  public:
+    P3qg(int const& nf);
+    double Regular(double const& x) const;
+  private:
+    int const _nf;
   };
 
   /* /\** */
@@ -516,18 +545,47 @@ namespace apfel
   /* }; */
 
   /**
-   * @brief Space-like O(&alpha;<SUB>s</SUB><SUP>4</SUP>) gluon-quark
-   * unpolarised splitting function. Parameterisation determined in
-   * https://arxiv.org/pdf/2512.10783.pdf
+   * @brief Approximated space-like O(&alpha;<SUB>s</SUB><SUP>4</SUP>)
+   * gluon-quark unpolarised splitting function. Parameterisation
+   * determined in https://arxiv.org/pdf/2512.10783.pdf
    */
-  class P3gq: public Expression
+  class aP3gq: public Expression
   {
   public:
-    P3gq(int const& nf, int const& imod = 0);
+    aP3gq(int const& nf, int const& imod = 0);
     double Regular(double const& x) const;
   private:
     int const _nf;
     int const _imod;
+  };
+
+  /**
+   * @brief Space-like O(&alpha;<SUB>s</SUB><SUP>4</SUP>) gluon-quark
+   * unpolarised splitting function. Parameterisation of the exact
+   * result determined in https://arxiv.org/pdf/2612.35710
+   */
+  class pP3gq: public Expression
+  {
+  public:
+    pP3gq(int const& nf);
+    double Regular(double const& x) const;
+  private:
+    int const _nf;
+  };
+
+  /**
+   * @brief Space-like O(&alpha;<SUB>s</SUB><SUP>4</SUP>) gluon-quark
+   * unpolarised splitting function. Exact result determined in
+   * https://arxiv.org/pdf/2612.35710 in terms of harmonic
+   * polylogarithms up to weight six.
+   */
+  class P3gq: public Expression
+  {
+  public:
+    P3gq(int const& nf);
+    double Regular(double const& x) const;
+  private:
+    int const _nf;
   };
 
   /* /\** */
@@ -563,14 +621,14 @@ namespace apfel
   /* }; */
 
   /**
-   * @brief Space-like O(&alpha;<SUB>s</SUB><SUP>4</SUP>) gluon-gluon
-   * unpolarised splitting function. Parameterisation determined in
-   * https://arxiv.org/pdf/2512.10783.pdf
+   * @brief Approximated space-like O(&alpha;<SUB>s</SUB><SUP>4</SUP>)
+   * gluon-gluon unpolarised splitting function. Parameterisation
+   * determined in https://arxiv.org/pdf/2512.10783.pdf
    */
-  class P3gg: public Expression
+  class aP3gg: public Expression
   {
   public:
-    P3gg(int const& nf, int const& imod = 0);
+    aP3gg(int const& nf, int const& imod = 0);
     double Regular(double const& x)  const;
     double Singular(double const& x) const;
     double Local(double const& x)    const;
@@ -578,6 +636,45 @@ namespace apfel
     int const _nf;
     int const _imod;
     double _A4gluon;
+  };
+
+  /**
+   * @brief Space-like O(&alpha;<SUB>s</SUB><SUP>4</SUP>) gluon-gluon
+   * unpolarised splitting function. Parameterisation of the exact
+   * result determined in https://arxiv.org/pdf/2612.35710
+   */
+  class pP3gg: public Expression
+  {
+  public:
+    pP3gg(int const& nf);
+    double Regular(double const& x)  const;
+    double Singular(double const& x) const;
+    double Local(double const& x)    const;
+  private:
+    int    const _nf;
+    double       _csing;
+    double       _cloc;
+  };
+
+  /**
+   * @brief Space-like O(&alpha;<SUB>s</SUB><SUP>4</SUP>) gluon-gluon
+   * unpolarised splitting function. Exact result determined in
+   * https://arxiv.org/pdf/2612.35710 in terms of harmonic
+   * polylogarithms up to weight six. For x > 0.999, where the
+   * exact expression is numerically unstable, the parameterisation
+   * pP3gg is used instead.
+   */
+  class P3gg: public Expression
+  {
+  public:
+    P3gg(int const& nf);
+    double Regular(double const& x)  const;
+    double Singular(double const& x) const;
+    double Local(double const& x)    const;
+  private:
+    int    const _nf;
+    double       _csing;
+    double       _cloc;
   };
   ///@}
 }

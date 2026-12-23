@@ -34,8 +34,7 @@ namespace apfel
                                                         std::vector<double> const& Thresholds,
                                                         bool                const& OpEvol,
                                                         double              const& IntEps,
-                                                        bool                const& n3lo,
-                                                        std::vector<int>    const& IMod)
+                                                        bool                const& n3lo)
   {
     if (!n3lo)
       warning("InitializeDglapObjectsQCD", "N3LO corrections will not be initialised.");
@@ -268,18 +267,6 @@ namespace apfel
     std::map<int, std::map<int, Operator>> OpMapNNNLO;
     if (n3lo)
       {
-        // Copy the vector of switches to vary the parameterisation of the
-        // approximated N3LO splitting functions and adjust it to match
-        // the correct number of switches (3). Issue a warning in case
-        // the original vector is modified.
-        const int nvar = 3;
-        std::vector<int> im = IMod;
-        if (im.size() != nvar)
-          {
-            warning("InitializeDglapObjectsQCD", "The size of N3LO paremeterisation switches does not have the correct size. Adjusting it.");
-            im.resize(nvar);
-          }
-
         // ===============================================================
         // NNNLO matching conditions
         for (int nf = nfi; nf <= nff; nf++)
@@ -360,13 +347,13 @@ namespace apfel
         // NNNLO splitting function operators
         for (int nf = nfi; nf <= nff; nf++)
           {
-            const Operator O3nsp{g, P3nsp{nf},       IntEps};
-            const Operator O3nsm{g, P3nsm{nf},       IntEps};
-            const Operator O3nss{g, P3nss{nf},       IntEps};
-            const Operator O3ps {g, pP3ps{nf},       IntEps};
-            const Operator O3qg {g, P3qg{nf, im[0]}, IntEps};
-            const Operator O3gq {g, P3gq{nf, im[1]}, IntEps};
-            const Operator O3gg {g, P3gg{nf, im[2]}, IntEps};
+            const Operator O3nsp{g, P3nsp{nf}, IntEps};
+            const Operator O3nsm{g, P3nsm{nf}, IntEps};
+            const Operator O3nss{g, P3nss{nf}, IntEps};
+            const Operator O3ps {g, pP3ps{nf}, IntEps};
+            const Operator O3qg {g, pP3qg{nf}, IntEps};
+            const Operator O3gq {g, pP3gq{nf}, IntEps};
+            const Operator O3gg {g, pP3gg{nf}, IntEps};
             const Operator O3qq  = O3nsp + O3ps;
             const Operator O3nsv = O3nsm + O3nss;
             std::map<int, Operator> OM;
@@ -452,10 +439,9 @@ namespace apfel
                                                         std::vector<double> const& Thresholds,
                                                         bool                const& OpEvol,
                                                         double              const& IntEps,
-                                                        bool                const& n3lo,
-                                                        std::vector<int>    const& IMod)
+                                                        bool                const& n3lo)
   {
-    return InitializeDglapObjectsQCD(g, Thresholds, Thresholds, OpEvol, IntEps, n3lo, IMod);
+    return InitializeDglapObjectsQCD(g, Thresholds, Thresholds, OpEvol, IntEps, n3lo);
   }
 
   //_____________________________________________________________________________
@@ -463,8 +449,7 @@ namespace apfel
                                                            std::vector<double> const& Masses,
                                                            std::vector<double> const& Thresholds,
                                                            bool                const& OpEvol,
-                                                           double              const& IntEps,
-                                                           std::vector<int>    const& IMod)
+                                                           double              const& IntEps)
   {
     report("Initializing DglapObjects for space-like QCD unpolarised evolution... ");
     Timer t;
@@ -690,18 +675,6 @@ namespace apfel
 
     // ===============================================================
     // NNNLO corrections
-    // Copy the vector of switches to vary the parameterisation of the
-    // approximated N3LO splitting functions and adjust it to match
-    // the correct number of switches (3). Issue a warning in case
-    // the original vector is modified.
-    const int nvar = 3;
-    std::vector<int> im = IMod;
-    if (im.size() != nvar)
-      {
-        warning("InitializeDglapObjectsQCD", "The size of N3LO paremeterisation switches does not have the correct size. Adjusting it.");
-        im.resize(nvar);
-      }
-
     // ===============================================================
     // NNNLO matching conditions
     std::map<int, std::map<int, Operator>> MatchNNNLO;
@@ -785,16 +758,16 @@ namespace apfel
     std::map<int, std::map<int, Operator>> OpMapNNNLO;
     for (int nf = nfi; nf <= nff; nf++)
       {
-        //const Operator O3nsp{g, aP3nsp{nf},       IntEps};
-        //const Operator O3nsm{g, aP3nsm{nf},       IntEps};
-        //const Operator O3nss{g, aP3nss{nf},       IntEps};
-        const Operator O3nsp{g, P3nsp{nf},       IntEps};
-        const Operator O3nsm{g, P3nsm{nf},       IntEps};
-        const Operator O3nss{g, P3nss{nf},       IntEps};
-        const Operator O3ps {g, pP3ps{nf},       IntEps};
-        const Operator O3qg {g, P3qg{nf, im[0]}, IntEps};
-        const Operator O3gq {g, P3gq{nf, im[1]}, IntEps};
-        const Operator O3gg {g, P3gg{nf, im[2]}, IntEps};
+        //const Operator O3nsp{g, aP3nsp{nf}, IntEps};
+        //const Operator O3nsm{g, aP3nsm{nf}, IntEps};
+        //const Operator O3nss{g, aP3nss{nf}, IntEps};
+        const Operator O3nsp{g, P3nsp{nf}, IntEps};
+        const Operator O3nsm{g, P3nsm{nf}, IntEps};
+        const Operator O3nss{g, P3nss{nf}, IntEps};
+        const Operator O3ps {g, pP3ps{nf}, IntEps};
+        const Operator O3qg {g, pP3qg{nf}, IntEps};
+        const Operator O3gq {g, pP3gq{nf}, IntEps};
+        const Operator O3gg {g, pP3gg{nf}, IntEps};
         const Operator O3qq  = O3nsp + O3ps;
         const Operator O3nsv = O3nsm + O3nss;
         std::map<int, Operator> OM;
@@ -858,10 +831,9 @@ namespace apfel
   std::map<int, DglapObjects> InitializeDglapObjectsQCDOme(Grid                const& g,
                                                            std::vector<double> const& Thresholds,
                                                            bool                const& OpEvol,
-                                                           double              const& IntEps,
-                                                           std::vector<int>    const& IMod)
+                                                           double              const& IntEps)
   {
-    return InitializeDglapObjectsQCDOme(g, Thresholds, Thresholds, OpEvol, IntEps, IMod);
+    return InitializeDglapObjectsQCDOme(g, Thresholds, Thresholds, OpEvol, IntEps);
   }
 
   //_____________________________________________________________________________
@@ -870,8 +842,7 @@ namespace apfel
                                                             std::vector<double> const& Thresholds,
                                                             bool                const& OpEvol,
                                                             double              const& IntEps,
-                                                            bool                const& n3lo,
-                                                            std::vector<int>    const& IMod)
+                                                            bool                const& n3lo)
   {
     if (!n3lo)
       warning("InitializeDglapObjectsQCD", "N3LO corrections will not be initialised.");
@@ -1101,18 +1072,6 @@ namespace apfel
     std::map<int, std::map<int, Operator>> OpMapNNNLO;
     if (n3lo)
       {
-        // Copy the vector of switches to vary the parameterisation of the
-        // approximated N3LO splitting functions and adjust it to match
-        // the correct number of switches (3). Issue a warning in case
-        // the original vector is modified.
-        const int nvar = 3;
-        std::vector<int> im = IMod;
-        if (im.size() != nvar)
-          {
-            warning("InitializeDglapObjectsQCD", "The size of N3LO paremeterisation switches does not have the correct size. Adjusting it.");
-            im.resize(nvar);
-          }
-
         // ===============================================================
         // NNNLO matching conditions
         for (int nf = nfi; nf <= nff; nf++)
@@ -1193,13 +1152,13 @@ namespace apfel
         // NNNLO splitting function operators
         for (int nf = nfi; nf <= nff; nf++)
           {
-            const Operator O3nsp{g, P3nsp{nf},       IntEps};
-            const Operator O3nsm{g, P3nsm{nf},       IntEps};
-            const Operator O3nss{g, P3nss{nf},       IntEps};
-            const Operator O3ps {g, pP3ps{nf},       IntEps};
-            const Operator O3qg {g, P3qg{nf, im[0]}, IntEps};
-            const Operator O3gq {g, P3gq{nf, im[1]}, IntEps};
-            const Operator O3gg {g, P3gg{nf, im[2]}, IntEps};
+            const Operator O3nsp{g, P3nsp{nf}, IntEps};
+            const Operator O3nsm{g, P3nsm{nf}, IntEps};
+            const Operator O3nss{g, P3nss{nf}, IntEps};
+            const Operator O3ps {g, pP3ps{nf}, IntEps};
+            const Operator O3qg {g, pP3qg{nf}, IntEps};
+            const Operator O3gq {g, pP3gq{nf}, IntEps};
+            const Operator O3gg {g, pP3gg{nf}, IntEps};
             std::map<int, Operator> OM;
             OM.insert({PhysicalBasisQCD::PNV, O3nsm + O3nss / nf});
             OM.insert({PhysicalBasisQCD::PPV, O3nss / nf});
@@ -1283,10 +1242,9 @@ namespace apfel
                                                             std::vector<double> const& Thresholds,
                                                             bool                const& OpEvol,
                                                             double              const& IntEps,
-                                                            bool                const& n3lo,
-                                                            std::vector<int>    const& IMod)
+                                                            bool                const& n3lo)
   {
-    return InitializeDglapObjectsQCDPhys(g, Thresholds, Thresholds, OpEvol, IntEps, n3lo, IMod);
+    return InitializeDglapObjectsQCDPhys(g, Thresholds, Thresholds, OpEvol, IntEps, n3lo);
   }
 
   //_____________________________________________________________________________
@@ -1294,8 +1252,7 @@ namespace apfel
                                                                std::vector<double> const& Masses,
                                                                std::vector<double> const& Thresholds,
                                                                bool                const& OpEvol,
-                                                               double              const& IntEps,
-                                                               std::vector<int>    const& IMod)
+                                                               double              const& IntEps)
   {
     report("Initializing DglapObjects for space-like QCD unpolarised evolution (using the physical basis)... ");
     Timer t;
@@ -1518,18 +1475,6 @@ namespace apfel
 
     // ===============================================================
     // NNNLO corrections
-    // Copy the vector of switches to vary the parameterisation of the
-    // approximated N3LO splitting functions and adjust it to match
-    // the correct number of switches (3). Issue a warning in case
-    // the original vector is modified.
-    const int nvar = 3;
-    std::vector<int> im = IMod;
-    if (im.size() != nvar)
-      {
-        warning("InitializeDglapObjectsQCD", "The size of N3LO paremeterisation switches does not have the correct size. Adjusting it.");
-        im.resize(nvar);
-      }
-
     // ===============================================================
     // NNNLO matching conditions
     std::map<int, std::map<int, Operator>> MatchNNNLO;
@@ -1613,13 +1558,13 @@ namespace apfel
     std::map<int, std::map<int, Operator>> OpMapNNNLO;
     for (int nf = nfi; nf <= nff; nf++)
       {
-        const Operator O3nsp{g, P3nsp{nf},       IntEps};
-        const Operator O3nsm{g, P3nsm{nf},       IntEps};
-        const Operator O3nss{g, P3nss{nf},       IntEps};
-        const Operator O3ps {g, pP3ps{nf},       IntEps};
-        const Operator O3qg {g, P3qg{nf, im[0]}, IntEps};
-        const Operator O3gq {g, P3gq{nf, im[1]}, IntEps};
-        const Operator O3gg {g, P3gg{nf, im[2]}, IntEps};
+        const Operator O3nsp{g, P3nsp{nf}, IntEps};
+        const Operator O3nsm{g, P3nsm{nf}, IntEps};
+        const Operator O3nss{g, P3nss{nf}, IntEps};
+        const Operator O3ps {g, pP3ps{nf}, IntEps};
+        const Operator O3qg {g, pP3qg{nf}, IntEps};
+        const Operator O3gq {g, pP3gq{nf}, IntEps};
+        const Operator O3gg {g, pP3gg{nf}, IntEps};
         std::map<int, Operator> OM;
         OM.insert({PhysicalBasisQCD::PNV, O3nsm + O3nss / nf});
         OM.insert({PhysicalBasisQCD::PPV, O3nss / nf});
@@ -1681,10 +1626,9 @@ namespace apfel
   std::map<int, DglapObjects> InitializeDglapObjectsQCDPhysOme(Grid                const& g,
                                                                std::vector<double> const& Thresholds,
                                                                bool                const& OpEvol,
-                                                               double              const& IntEps,
-                                                               std::vector<int>    const& IMod)
+                                                               double              const& IntEps)
   {
-    return InitializeDglapObjectsQCDPhysOme(g, Thresholds, Thresholds, OpEvol, IntEps, IMod);
+    return InitializeDglapObjectsQCDPhysOme(g, Thresholds, Thresholds, OpEvol, IntEps);
   }
 
   //_____________________________________________________________________________

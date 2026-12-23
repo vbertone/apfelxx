@@ -5,96 +5,96 @@ Tabulating object...
 Checking sum rules at the level of PDFs...
 
 Momentum sum rule: 1
-Total valence sum rule: 3.00006
-Up valence sum rule: 2.00002
-Down valence sum rule: 1.00001
-Strange valence sum rule: 1.14508e-05
+Total valence sum rule: 3.00001
+Up valence sum rule: 2.00001
+Down valence sum rule: 1
+Strange valence sum rule: 8.4276e-07
 Electron valence sum rule: 0
 
 Checking sum rules at the level of splitting functions...
 
 order: [0, 1]
 - Momentum sum rules:
-  * MSR1 = 5.63068e-05
-  * MSR2 = 2.50253e-05
-  * MSR3 = 6.25631e-06
+  * MSR1 = 9.68978e-07
+  * MSR2 = 4.30657e-07
+  * MSR3 = 1.07664e-07
   * MSR4 = 0
-  * MSR5 = 1.50785e-05
+  * MSR5 = 2.57449e-07
 - Valence sum rules:
-  * VSR1 = -2.33935e-10
-  * VSR2 = -9.35741e-10
-  * VSR3 = -2.10542e-09
+  * VSR1 = -2.36677e-12
+  * VSR2 = -9.4671e-12
+  * VSR3 = -2.13006e-11
 
 order: [0, 2]
 - Momentum sum rules:
-  * MSR1 = -0.000500164
-  * MSR2 = -0.000214594
-  * MSR3 = -5.25573e-05
+  * MSR1 = -1.59744e-05
+  * MSR2 = -4.13195e-06
+  * MSR3 = -9.61934e-07
   * MSR4 = 0
-  * MSR5 = 1.98893e-05
+  * MSR5 = -2.20421e-06
 - Valence sum rules:
-  * VSR1 = -8.452e-09
-  * VSR2 = -1.22762e-07
-  * VSR3 = -3.68746e-07
+  * VSR1 = -5.40532e-08
+  * VSR2 = -8.61419e-07
+  * VSR3 = -1.00773e-05
 
 order: [1, 0]
 - Momentum sum rules:
   * MSR1 = 0
-  * MSR2 = 7.50758e-05
-  * MSR3 = 7.50758e-05
-  * MSR4 = 0.00016892
+  * MSR2 = 1.29197e-06
+  * MSR3 = 1.29197e-06
+  * MSR4 = 2.90693e-06
   * MSR5 = 0
 - Valence sum rules:
-  * VSR1 = -2.80722e-09
-  * VSR2 = -2.80722e-09
+  * VSR1 = -2.83987e-11
+  * VSR2 = -2.83987e-11
   * VSR3 = 0
 
 order: [1, 1]
 - Momentum sum rules:
   * MSR1 = 0
-  * MSR2 = -3.20173e-05
-  * MSR3 = -8.00431e-06
-  * MSR4 = 2.11435e-06
-  * MSR5 = 2.20508e-05
+  * MSR2 = 7.36958e-07
+  * MSR3 = 1.8424e-07
+  * MSR4 = -1.11502e-06
+  * MSR5 = -2.20421e-06
 - Valence sum rules:
-  * VSR1 = 9.39739e-07
-  * VSR2 = 3.75896e-06
+  * VSR1 = 1.23375e-07
+  * VSR2 = 4.93499e-07
   * VSR3 = 0
 
 order: [2, 0]
 - Momentum sum rules:
   * MSR1 = 0
-  * MSR2 = 0.000635707
-  * MSR3 = 0.000635707
-  * MSR4 = 0.0012313
+  * MSR2 = 8.18483e-06
+  * MSR3 = 8.18483e-06
+  * MSR4 = 5.31116e-06
   * MSR5 = 0
 - Valence sum rules:
-  * VSR1 = -1.16392e-05
-  * VSR2 = -1.16392e-05
+  * VSR1 = -1.28764e-06
+  * VSR2 = -1.28764e-06
   * VSR3 = 0
 
 order: [3, 0]
 - Momentum sum rules:
   * MSR1 = 0
-  * MSR2 = -0.0044581
-  * MSR3 = -0.0044581
-  * MSR4 = 0.0158203
+  * MSR2 = -0.0121451
+  * MSR3 = -0.0121451
+  * MSR4 = 0.00182163
   * MSR5 = 0
 - Valence sum rules:
-  * VSR1 = -0.00051157
-  * VSR2 = -0.00044213
+  * VSR1 = 0.000389731
+  * VSR2 = 8.69646e-05
   * VSR3 = 0
 
 order: [4, 0]
 - Momentum sum rules:
   * MSR1 = 0
-  * MSR2 = 0.0334757
-  * MSR3 = 0.0334757
-  * MSR4 = -0.00795858
+  * MSR2 = -0.000325521
+  * MSR3 = -0.000325521
+  * MSR4 = 0.00058583
   * MSR5 = 0
 - Valence sum rules:
-  * VSR1 = 0.374791
-  * VSR2 = 0.155267
+  * VSR1 = 0.0100345
+  * VSR2 = 0.00313211
   * VSR3 = 0
 
 Checking sum rules at the level of matching functions...
@@ -124,27 +124,27 @@ order: [1, 0]
   * MSR1 = 0
   * MSR2 = 0
   * MSR3 = 0
-  * MSR4 (intrinsic heavy flavour) = 0.000389798
+  * MSR4 (intrinsic heavy flavour) = 6.47587e-06
 - Valence sum rule: 
   * VSR1 = 0
   * VSR2 = 0
 
 order: [2, 0]
 - Momentum sum rule:
-  * MSR1 = 0.000219601
+  * MSR1 = 1.88989e-06
   * MSR2 = 0
-  * MSR3 = 7.29538e-05
+  * MSR3 = -4.21969e-08
   * MSR4 (intrinsic heavy flavour) = 0
 - Valence sum rule: 
-  * VSR1 = -1.52829e-07
+  * VSR1 = -2.42834e-09
   * VSR2 = 0
 
 order: [3, 0]
 - Momentum sum rule:
-  * MSR1 = -0.000202531
+  * MSR1 = 9.14183e-07
   * MSR2 = 0
-  * MSR3 = -4.09236e-05
+  * MSR3 = -1.64149e-06
   * MSR4 (intrinsic heavy flavour) = 0
 - Valence sum rule: 
-  * VSR1 = -7.51801e-05
-  * VSR2 = 0.00170422
+  * VSR1 = -4.67253e-06
+  * VSR2 = 4.40273e-05
