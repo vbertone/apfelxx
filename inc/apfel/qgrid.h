@@ -107,6 +107,9 @@ namespace apfel
      * @param Qa: the lower integration bound
      * @param Qb: the upper integration bound
      * @return the interpolated integral
+     * @note The part of the integration range that lies outside the
+     * grid is ignored, consistently with the fact that "Evaluate"
+     * returns zero there.
      */
     T Integrate(double const& Qa, double const& Qb) const;
 
@@ -181,6 +184,19 @@ namespace apfel
      * @return the lower and upper bounds of tau
      */
     std::tuple<int, int, int> SumBounds(double const& Q) const;
+
+    /**
+     * @brief This function returns "Q" itself unless it coincides
+     * with a node or it falls in one of the tiny intervals around the
+     * thresholds and at the upper bound of the grid. In these cases,
+     * it returns a point that is slightly displaced towards the
+     * inside of the closest actual interval. This is required for
+     * derivatives and integrals because on the nodes "SumBounds"
+     * selects one single term.
+     * @param Q: the value of the required interpolation
+     * @return the possibly displaced value of Q
+     */
+    double DisplaceFromNode(double const& Q) const;
 
     /**
      * @brief Print the QGrid object

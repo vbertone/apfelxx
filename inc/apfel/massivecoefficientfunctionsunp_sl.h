@@ -10,6 +10,7 @@
 #include "apfel/massivezerocoefficientfunctionsunp_sl.h"
 #include "apfel/distribution.h"
 
+#include <memory>
 #include <vector>
 
 namespace apfel
@@ -794,6 +795,83 @@ namespace apfel
     double Regular(double const& x) const;
   private:
     double const _lambda;
+  };
+  ///@}
+
+  /**
+   * @defgroup NNLO NNLO massive coefficient functions
+   * Collection of the O(&alpha;<SUB>s</SUB><SUP>2</SUP>) massive
+   * charged-current coefficient functions. Expressions taken from
+   * https://arxiv.org/pdf/2606.21702.pdf and computed by means of the
+   * code https://github.com/martinlink00/ccdis-massive-nnlo.
+   * @ingroup CCMassive
+   */
+  ///@{
+  /**
+   * @brief O(&alpha;<SUB>s</SUB><SUP>2</SUP>) coefficient functions
+   * for F2, FL, and xF3 for the single partonic channels.
+   * @note The integration variable is Bjorken's one rescaled by ( 1 +
+   * n<SUP>2</SUP> M<SUP>2</SUP> / Q<SUP>2</SUP> ), where n is the
+   * number of heavy quarks in the final state (see the function
+   * "Rescaling"). The strong coupling and the PDFs are both assumed
+   * to have nf active flavours.
+   * @note Exact expressions for the channel with three heavy quarks in
+   * the final state are not available for M<SUP>2</SUP> /
+   * Q<SUP>2</SUP> > 0.09. In this region, this channel is extrapolated
+   * with normalisation fixed by the Adler sum rule and thus it is only
+   * approximate.
+   */
+  class Cm2CC: public Expression
+  {
+  public:
+    /**
+     * @brief Structure function enumerator
+     */
+    enum StructureFunction: int {F2, FL, F3};
+
+    /**
+     * @brief Partonic channel enumerator:
+     *
+     * - QNS: quark non-singlet with one heavy quark in the final state,
+     * - QBNS: antiquark non-singlet with one heavy quark in the final state,
+     * - PS: pure singlet (normalised to the single quark flavour),
+     * - G: gluon,
+     * - Q3H: quark non-singlet with three heavy quarks in the final state,
+     * - Q2H: quark non-singlet with a heavy-quark pair produced by
+     *   the gluon in light-to-light transitions,
+     * - Q0H: virtual heavy-quark loop in light-to-light transitions.
+     */
+    enum Channel: int {QNS, QBNS, PS, G, Q3H, Q2H, Q0H};
+
+    /**
+     * @brief The Cm2CC constructor
+     * @param sf: the structure function index
+     * @param ch: the partonic-channel index
+     * @param nf: the number of active (massless) flavours
+     * @param lambda: the ratio Q<SUP>2</SUP> / ( Q<SUP>2</SUP> + M<SUP>2</SUP> )
+     */
+    Cm2CC(StructureFunction const& sf, Channel const& ch, int const& nf, double const& lambda);
+    double Regular(double const& x)  const;
+    double Singular(double const& x) const;
+    double Local(double const& x)    const;
+
+    /**
+     * @brief Function that returns the inverse of the factor that
+     * rescales Bjorken's variable.
+     * @param ch: the partonic-channel index
+     * @param lambda: the ratio Q<SUP>2</SUP> / ( Q<SUP>2</SUP> + M<SUP>2</SUP> )
+     */
+    static double Rescaling(Channel const& ch, double const& lambda);
+  private:
+    /**
+     * @brief Structure that contains the interpolation tables of all
+     * coefficient functions at fixed mass.
+     */
+    struct Table;
+
+    StructureFunction      const _sf;
+    Channel                const _ch;
+    std::shared_ptr<Table> const _table;
   };
   ///@}
 }

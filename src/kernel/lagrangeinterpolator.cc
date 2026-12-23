@@ -84,8 +84,10 @@ namespace apfel
     // Get the grid
     const std::vector<double>& xg = sg.GetGrid();
 
-    // Return immediately 1 if "x" coincides with "xg[beta]"
-    if (x == xg[beta])
+    // Return immediately 1 if "x" coincides with "xg[beta]". Values
+    // of "x" that fall below the first node because of rounding
+    // errors are identified with the first node (see "SumBounds").
+    if (x == xg[beta] || (beta == 0 && x < xg[0] && x >= xg[0] * ( 1 - eps12 )))
       return 1;
 
     // Get the interpolation degree
@@ -122,10 +124,15 @@ namespace apfel
   }
 
   //_________________________________________________________________________________
-  double LagrangeInterpolator::DerInterpolant(int const& beta, double const& x, SubGrid const& sg) const
+  double LagrangeInterpolator::DerInterpolant(int const& beta, double const& xi, SubGrid const& sg) const
   {
     // Get the grid
     const std::vector<double>& xg = sg.GetGrid();
+
+    // Identify values of "xi" that fall below the first node
+    // because of rounding errors with the first node (see
+    // "SumBounds").
+    const double x = (xi < xg[0] && xi >= xg[0] * ( 1 - eps12 ) ? xg[0] : xi);
 
     // Get the interpolation degree
     const int id = sg.InterDegree();
@@ -223,8 +230,13 @@ namespace apfel
     const std::vector<double>& xsg = sg.GetGrid();
 
     std::array<int,2> bounds = {{0, 0}};
-    if (x < xsg.front() - eps12 || x > xsg.back() + eps12)
+    if (x < xsg.front() * ( 1 - eps12 ) || x > xsg.back() + eps12)
       return bounds;
+
+    // Values of "x" that fall below the first node because of
+    // rounding errors are identified with the first node.
+    if (x <= xsg.front())
+      return {{0, 1}};
 
     const int low = std::lower_bound(xsg.begin(), xsg.end() - sg.InterDegree() - 1, x) - xsg.begin();
     bounds[0] = low;

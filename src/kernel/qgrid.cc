@@ -232,13 +232,17 @@ namespace apfel
   {
     // Return 0 if "Qa" and "Qb" are outside the range in which the
     // interpolant is different from zero.
-    if (Qa > _Qg[tau + tQ + 1] || Qb < _Qg[std::max(tau + tQ - _InterDegree, 0)])
+    if (Qa > _Qg[std::min(tau + tQ + 1, _nQ)] || Qb < _Qg[std::max(tau + tQ - _InterDegree, 0)])
       return 0;
 
     // Construct interpolant
     double iw_int = 0;
     for (int i = 0; i <= std::min(_InterDegree, tau); i++)
       {
+        // Skip intervals beyond the upper bound of the grid
+        if (tau + tQ - i + 1 > _nQ)
+          continue;
+
         if (_Qg[tau + tQ - i] > Qb || _Qg[tau + tQ - i + 1] < Qa)
           continue;
 
@@ -331,6 +335,34 @@ namespace apfel
 
   //_________________________________________________________________________________
   template<class T>
+  double QGrid<T>::DisplaceFromNode(double const& Q) const
+  {
+    // Do nothing if "Q" is outside the grid range
+    if (Q < _Qg.front() || Q > _Qg.back())
+      return Q;
+
+    // Whether there is no actual interval on the right of the i-th
+    // node (upper bound of the grid and lower side of the thresholds)
+    const auto NoInterval = [&] (int const& i) -> bool { return i >= _nQ || std::abs(_Qg[i+1] - _Qg[i]) < eps8; };
+
+    // Get the index of the closest node on the left of "Q"
+    const std::tuple<int, int, int> bounds = SumBounds(Q);
+    const bool node = (std::get<2>(bounds) == std::get<1>(bounds) + 1);
+    int i = std::get<1>(bounds) + (node ? 0 : std::get<0>(bounds));
+
+    // Move to the interval on the right, if there is one, or to that
+    // on the left otherwise.
+    if (NoInterval(i))
+      {
+        while (NoInterval(i))
+          i--;
+        return _Qg[i+1] * ( 1 - eps10 );
+      }
+    return (node ? _Qg[i] * ( 1 + eps10 ) : Q);
+  }
+
+  //_________________________________________________________________________________
+  template<class T>
   T QGrid<T>::Evaluate(double const& Q) const
   {
     // Get summation bounds
@@ -353,17 +385,20 @@ namespace apfel
   template<class T>
   T QGrid<T>::Derive(double const& Q) const
   {
+    // Make sure not to be on a node
+    const double Qd = DisplaceFromNode(Q);
+
     // Get summation bounds
-    const std::tuple<int, int, int> bounds = SumBounds(Q);
+    const std::tuple<int, int, int> bounds = SumBounds(Qd);
 
     // First create a copy of template object with the first
     // component...
     int tau  = std::get<1>(bounds);
-    T result = DerInterpolant(std::get<0>(bounds), tau, Q) * _GridValues[tau];
+    T result = DerInterpolant(std::get<0>(bounds), tau, Qd) * _GridValues[tau];
 
     // ...then loop and add the extra terms
     for (tau = tau + 1; tau < std::get<2>(bounds); tau++)
-      result += DerInterpolant(std::get<0>(bounds), tau, Q) * _GridValues[tau];
+      result += DerInterpolant(std::get<0>(bounds), tau, Qd) * _GridValues[tau];
 
     return result;
   }
@@ -372,9 +407,11 @@ namespace apfel
   template<class T>
   T QGrid<T>::Integrate(double const& Qa, double const& Qb) const
   {
-    // Order integration bounds and adjust sign if necessary
-    double Qao = std::min(Qa, Qb);
-    double Qbo = std::max(Qa, Qb);
+    // Order integration bounds, restrict them to the grid range,
+    // make sure that they are not on a node, and adjust sign if
+    // necessary.
+    double Qao = DisplaceFromNode(std::min(std::max(std::min(Qa, Qb), _QMin), _QMax));
+    double Qbo = DisplaceFromNode(std::min(std::max(std::max(Qa, Qb), _QMin), _QMax));
     int    sgn = (Qb > Qa ? 1 : -1);
 
     // Sum bounds and control parameters at the integral boundaries

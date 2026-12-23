@@ -49,6 +49,14 @@ target_include_directories(apfelxx
         $<INSTALL_INTERFACE:include>
 )
 
+# Fortran modules for the massive charged-current coefficient
+# functions. The files contain very long expressions: -O1 keeps the
+# compilation time low and floating-point contraction is disabled to
+# preserve the numerical accuracy.
+file(GLOB ccdis_files src/structurefunctions/ccdis/*.f90)
+set_source_files_properties(${ccdis_files} PROPERTIES COMPILE_OPTIONS "-O1;-ffree-line-length-none;-ffp-contract=off;-w")
+set_target_properties(apfelxx PROPERTIES Fortran_MODULE_DIRECTORY ${PROJECT_BINARY_DIR}/modules)
+
 # Compile options per target instead of global flags
 target_compile_options(apfelxx PRIVATE
     $<$<COMPILE_LANGUAGE:CXX>:-Wall -Wextra -O3 -Wno-psabi>

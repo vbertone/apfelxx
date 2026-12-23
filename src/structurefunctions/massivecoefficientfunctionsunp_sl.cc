@@ -11,6 +11,13 @@
 #include "apfel/integrator.h"
 #include "apfel/tools.h"
 
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <map>
+#include <mutex>
+#include <vector>
+
 namespace apfel
 {
   //_________________________________________________________________________________
@@ -1552,7 +1559,7 @@ namespace apfel
     const double KA = ( 1 - _lambda ) * log(1 - _lambda) / _lambda;
     const double Rx = - dilog(1 / ( 1 - _lambda )) + dilog(( 1 - z * _lambda ) / ( 1 - _lambda ))
                       + log(_lambda * ( 1 - z ) / ( 1 - _lambda )) * log(1 - _lambda * z);
-    return 2 * CF * ( - 4 - 1. / 2. / _lambda - 2 * zeta2 - ( 1 + 3 * _lambda ) * KA / 2 / _lambda - 3 * log(_lambda) / 2
+    return 2 * CF * ( - 4 - 1. / 2. / _lambda - 2 * zeta2 + ( 1 + 3 * _lambda ) * KA / 2 / _lambda - 3 * log(_lambda) / 2
                       + 2 * pow(log(1 - z), 2) - 2 * Rx + 2 * ( - 1 - log(_lambda) ) * log(1 - z)
                       + ( 2 * pow(_lambda, 2) - _lambda - 1 ) * log(1 - _lambda * z) / pow(_lambda, 2)
                       + log(1 - _lambda * z) / 2 / pow(_lambda, 2)
@@ -1598,8 +1605,9 @@ namespace apfel
     const double KA = ( 1 - _lambda ) * log(1 - _lambda) / _lambda;
     const double Rx = - dilog(1 / ( 1 - _lambda )) + dilog(( 1 - z * _lambda ) / ( 1 - _lambda ))
                       + log(_lambda * ( 1 - z ) / ( 1 - _lambda )) * log(1 - _lambda * z);
-    return 2 * CF * _lambda * KA
-           + 2 * CF * ( 1 - _lambda ) * ( 2 * pow(log(1 - z), 2) - 2 * Rx + 2 * ( - 1 - log(_lambda) ) * log(1 - z)
+    return 2 * CF * ( - 1 / _lambda + 4 + 3 * _lambda ) * KA / 2
+           + 2 * CF * ( 1 - _lambda ) * ( - 4 - 1. / 2. / _lambda - 2 * zeta2 - 3 * log(_lambda) / 2
+                                          + 2 * pow(log(1 - z), 2) - 2 * Rx + 2 * ( - 1 - log(_lambda) ) * log(1 - z)
                                           - 2 * log(1 - _lambda * z) / _lambda
                                           + log(1 - _lambda * z) / 2 / pow(_lambda, 2)
                                           + ( 1 - _lambda ) * z / 2 / _lambda / ( 1 - _lambda * z ) );
@@ -1643,7 +1651,7 @@ namespace apfel
     const double KA = ( 1 - _lambda ) * log(1 - _lambda) / _lambda;
     const double Rx = - dilog(1 / ( 1 - _lambda )) + dilog(( 1 - z * _lambda ) / ( 1 - _lambda ))
                       + log(_lambda * ( 1 - z ) / ( 1 - _lambda )) * log(1 - _lambda * z);
-    return 2 * CF * ( - 4 - 1. / 2. / _lambda - 2 * zeta2 - ( 1 + 3 * _lambda ) * KA / 2 / _lambda - 3 * log(_lambda) / 2
+    return 2 * CF * ( - 4 - 1. / 2. / _lambda - 2 * zeta2 + ( 1 - 3 * _lambda ) * KA / 2 / _lambda - 3 * log(_lambda) / 2
                       + 2 * pow(log(1 - z), 2) - 2 * Rx + 2 * ( - 1 - log(_lambda) ) * log(1 - z)
                       + ( _lambda - 1 ) * log(1 - _lambda * z) / pow(_lambda, 2)
                       + log(1 - _lambda * z) / 2 / pow(_lambda, 2)
@@ -1660,5 +1668,245 @@ namespace apfel
   {
     return 4 * TR * ( ( pow(z, 2) + pow(1 - z, 2) ) * ( log(( 1 - z ) / ( 1 - _lambda * z )) + log(1 - _lambda) / 2 - log(_lambda) / 2 )
                       + ( 1 - _lambda ) * ( 2 * z * ( 1 - z ) - 2 * z * ( 1 - ( 1 + _lambda ) * z ) * log(( 1 - _lambda * z ) / ( 1 - _lambda ) / z) ) );
+  }
+
+  //_________________________________________________________________________________
+  extern"C"
+  {
+    void ccdis_regular_1m(int nf, double xr, double z, double* res);
+    void ccdis_regular_2m(int nf, double xr, double z, double* res);
+    void ccdis_regular_3m(int nf, double xr, double z, double* res);
+    void ccdis_singular(int nf, double z, double* plus, double* delta1, double* delta0);
+  }
+
+  // The coefficient functions are too expensive to be called directly
+  // upon integration. Therefore, at any given value of the mass, the
+  // regular terms (times x) are interpolated in t = log(x / ( 1 - x ))
+  // over a set of panels, each with Chebyshev nodes.
+  struct Cm2CC::Table
+  {
+    // Number of nodes per panel
+    static constexpr int n = 12;
+
+    // Upper bound in M2 / Q2 of the validity range of the expressions
+    // for the channel with three heavy quarks
+    static constexpr double z3m = 0.09;
+
+    // Value of t below which QBNS, Q3H, and Q2H are extrapolated to
+    // avoid large numerical cancellations.
+    static constexpr double tlow = -9.2;
+
+    std::vector<double>                edges;
+    std::array<double, n>              nodes;
+    std::array<double, n>              weights;
+    std::vector<std::vector<double>>   reg;
+    std::vector<std::array<double, 4>> low;
+    double                             plus[4][3];
+    double                             delta1[3];
+    double                             delta0[3];
+
+    // Position of the regular function in the table
+    static int Index(int const& sf, int const& ch) { return 3 * ch + sf; }
+
+    // Whether the small-x behaviour is extrapolated
+    static bool IsExtrapolated(int const& ch) { return ch == QBNS || ch == Q3H || ch == Q2H; }
+
+    // Compute all regular functions at a given point. For z > z3m, the
+    // channel with three heavy quarks is extrapolated with a power law
+    // in z whose exponent is determined close to z3m. The
+    // normalisation is fixed afterwards by means of the Adler sum
+    // rule.
+    static std::array<double, 18> Compute(int const& nf, double const& x, double const& z)
+    {
+      std::array<double, 18> f;
+      ccdis_regular_1m(nf, x, z, f.data());
+      if (z <= z3m)
+        ccdis_regular_3m(nf, x, z, f.data() + 12);
+      else
+        {
+          const double z1 = 0.9 * z3m;
+          double f0[3], f1[3];
+          ccdis_regular_3m(nf, x, z3m, f0);
+          ccdis_regular_3m(nf, x, z1,  f1);
+          for (int i = 0; i < 3; i++)
+            {
+              const double r = f1[i] / f0[i];
+              const double p = (r > 0 ? std::min(std::max(log(r) / log(z3m / z1), 0.), 2.) : 1);
+              f[12 + i] = f0[i] * pow(z3m / z, p);
+            }
+        }
+      ccdis_regular_2m(nf, x, z, f.data() + 15);
+      return f;
+    }
+
+    Table(int const& nf, double const& z)
+    {
+      // Singular and local terms
+      ccdis_singular(nf, z, &plus[0][0], delta1, delta0);
+
+      // Panels. Make sure that log(3) is one of the edges because the
+      // channel Q3H changes representation at x = 3 / 4.
+      const double tb = log(3);
+      for (double const& t : {-20.8, -17.9, -15., -12.1})
+        edges.push_back(t);
+      for (int i = 0; i < 7; i++)
+        edges.push_back(tlow + i * ( tb - tlow ) / 7);
+      for (int i = 0; i < 8; i++)
+        edges.push_back(tb + i * ( 12.9 - tb ) / 8);
+      for (double const& t : {12.9, 15.6, 18.4, 21.2, 24.})
+        edges.push_back(t);
+
+      // Chebyshev nodes and barycentric weights
+      for (int j = 0; j < n; j++)
+        {
+          const double th = ( 2 * j + 1 ) * M_PI / 2 / n;
+          nodes[j]   = cos(th);
+          weights[j] = (j % 2 == 0 ? 1 : - 1) * sin(th);
+        }
+
+      // Extrapolation at small x: cubic polynomials in log(x)
+      // determined at four points.
+      const std::array<double, 4> xl{3e-5, 1e-4, 3e-4, 1e-3};
+      std::array<std::array<double, 18>, 4> fl;
+      for (int i = 0; i < 4; i++)
+        fl[i] = Compute(nf, xl[i], z);
+      low.resize(18);
+      for (int k = 0; k < 18; k++)
+        {
+          // Newton's divided differences
+          std::array<double, 4> c;
+          for (int i = 0; i < 4; i++)
+            c[i] = fl[i][k];
+          for (int j = 1; j < 4; j++)
+            for (int i = 3; i >= j; i--)
+              c[i] = ( c[i] - c[i-1] ) / ( log(xl[i]) - log(xl[i-j]) );
+          low[k] = c;
+        }
+
+      // Regular terms
+      const int np = edges.size() - 1;
+      reg.assign(18, std::vector<double>(np * n));
+      for (int ip = 0; ip < np; ip++)
+        for (int j = 0; j < n; j++)
+          {
+            const double t = ( edges[ip] + edges[ip+1] ) / 2 + nodes[j] * ( edges[ip+1] - edges[ip] ) / 2;
+            const double x = 1 / ( 1 + exp(-t) );
+            const std::array<double, 18> f = Compute(nf, x, z);
+            for (int k = 0; k < 18; k++)
+              reg[k][ip * n + j] = x * f[k];
+          }
+
+      // Impose the Adler sum rule on the extrapolated channel, i.e.
+      // the integral of QNS - QBNS + Q3H for F2 has to vanish. The
+      // same factor is applied to FL and F3.
+      if (z > z3m)
+        {
+          const double norm = ( Integral(F2, QBNS) - Integral(F2, QNS) - delta1[F2] ) / Integral(F2, Q3H);
+          for (int sf = 0; sf < 3; sf++)
+            {
+              for (auto& f : reg[Index(sf, Q3H)])
+                f *= norm;
+              for (auto& c : low[Index(sf, Q3H)])
+                c *= norm;
+            }
+        }
+    }
+
+    // Integral of the regular terms between zero and one by means of
+    // the Fejer quadrature on each panel.
+    double Integral(int const& sf, int const& ch) const
+    {
+      double I = 0;
+      for (int ip = 0; ip < (int) edges.size() - 1; ip++)
+        for (int j = 0; j < n; j++)
+          {
+            double w = 1;
+            for (int k = 1; k <= n / 2; k++)
+              w -= 2 * cos(k * ( 2 * j + 1 ) * M_PI / n) / ( 4 * k * k - 1 );
+            const double h = ( edges[ip+1] - edges[ip] ) / 2;
+            const double t = ( edges[ip] + edges[ip+1] ) / 2 + nodes[j] * h;
+            const double x = 1 / ( 1 + exp(-t) );
+            I += 2 * w / n * h * x / ( 1 + exp(t) ) * Regular(sf, ch, x);
+          }
+      return I;
+    }
+
+    // Interpolate the regular terms
+    double Regular(int const& sf, int const& ch, double const& x) const
+    {
+      const int k = Index(sf, ch);
+      const double t = std::min(std::max(log(x / ( 1 - x )), edges.front()), edges.back());
+      if (t < tlow && IsExtrapolated(ch))
+        {
+          const double lx = log(x);
+          const std::array<double, 4>& c = low[k];
+          return c[0] + ( lx - log(3e-5) ) * ( c[1] + ( lx - log(1e-4) ) * ( c[2] + ( lx - log(3e-4) ) * c[3] ) );
+        }
+      const int ip = std::min(std::max((int) (std::upper_bound(edges.begin(), edges.end(), t) - edges.begin()) - 1, 0), (int) edges.size() - 2);
+      const double u = ( 2 * t - edges[ip] - edges[ip+1] ) / ( edges[ip+1] - edges[ip] );
+      const double* f = reg[k].data() + ip * n;
+      double num = 0;
+      double den = 0;
+      for (int j = 0; j < n; j++)
+        {
+          const double d = u - nodes[j];
+          if (d == 0)
+            return f[j] / x;
+          num += weights[j] / d * f[j];
+          den += weights[j] / d;
+        }
+      return num / den / x;
+    }
+
+    // Function that returns the table for a given number of flavours
+    // and mass. Since the Fortran routines are not thread safe and are
+    // expensive, tables are computed once and shared.
+    static std::shared_ptr<Table> Get(int const& nf, double const& z)
+    {
+      static std::mutex mtx;
+      static std::map<std::pair<int, double>, std::shared_ptr<Table>> tables;
+      std::lock_guard<std::mutex> lock(mtx);
+      std::shared_ptr<Table>& tab = tables[{nf, z}];
+      if (!tab)
+        tab = std::make_shared<Table>(nf, z);
+      return tab;
+    }
+  };
+
+  //_________________________________________________________________________________
+  Cm2CC::Cm2CC(StructureFunction const& sf, Channel const& ch, int const& nf, double const& lambda):
+    Expression(),
+    _sf(sf),
+    _ch(ch),
+    _table(Table::Get(nf, ( 1 - lambda ) / lambda))
+  {
+  }
+  double Cm2CC::Regular(double const& x) const
+  {
+    if (x >= 1 || _ch == Q0H)
+      return 0;
+    return 4 * _table->Regular(_sf, _ch, x);
+  }
+  double Cm2CC::Singular(double const& x) const
+  {
+    if (x >= 1 || _ch != QNS)
+      return 0;
+    const double l1 = log(1 - x);
+    return 4 * ( _table->plus[0][_sf] + l1 * ( _table->plus[1][_sf] + l1 * ( _table->plus[2][_sf] + l1 * _table->plus[3][_sf] ) ) ) / ( 1 - x );
+  }
+  double Cm2CC::Local(double const& x) const
+  {
+    if (_ch == Q0H)
+      return 4 * _table->delta0[_sf];
+    if (_ch != QNS)
+      return 0;
+    const double l1 = log(1 - x);
+    return 4 * ( _table->delta1[_sf] + l1 * ( _table->plus[0][_sf] + l1 * ( _table->plus[1][_sf] / 2 + l1 * ( _table->plus[2][_sf] / 3 + l1 * _table->plus[3][_sf] / 4 ) ) ) );
+  }
+  double Cm2CC::Rescaling(Channel const& ch, double const& lambda)
+  {
+    const double z = ( 1 - lambda ) / lambda;
+    const int n = (ch == Q0H ? 0 : (ch == Q2H ? 2 : (ch == Q3H ? 3 : 1)));
+    return 1 / ( 1 + n * n * z );
   }
 }

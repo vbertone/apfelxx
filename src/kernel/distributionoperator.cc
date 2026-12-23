@@ -146,15 +146,20 @@ namespace apfel
   Operator DistributionOperator::Evaluate(double const& x) const
   {
     // Find "ig1" such that "x" is on the densest possible grid
+    // Points below the grid are assigned to the first subgrid.
     int ig1;
-    for (ig1 = 0; ig1 < _grid1.nGrids(); ig1++)
+    for (ig1 = 1; ig1 < _grid1.nGrids(); ig1++)
       if(_grid1.GetSubGrid(ig1).xMin() > x)
         break;
     ig1--;
 
     // Get summation bounds on the ig1-th subgrid along the first
     // direction.
-    const std::array<int, 2> bounds1s = _li1.SumBounds(x, _grid1.GetSubGrid(ig1));
+    std::array<int, 2> bounds1s = _li1.SumBounds(x, _grid1.GetSubGrid(ig1));
+
+    // Nodes at and beyond x = 1, where distributions vanish, are
+    // not stored.
+    bounds1s[1] = std::min(bounds1s[1], _grid1.GetSubGrid(ig1).nx());
 
     // Accumulate interpolating functions
     std::vector<double> intp1s(bounds1s[1] - bounds1s[0]);
@@ -184,15 +189,20 @@ namespace apfel
   Operator DistributionOperator::Derive(double const& x) const
   {
     // Find "ig1" such that "x" is on the densest possible grid
+    // Points below the grid are assigned to the first subgrid.
     int ig1;
-    for (ig1 = 0; ig1 < _grid1.nGrids(); ig1++)
+    for (ig1 = 1; ig1 < _grid1.nGrids(); ig1++)
       if(_grid1.GetSubGrid(ig1).xMin() > x)
         break;
     ig1--;
 
     // Get summation bounds on the ig1-th subgrid along the first
     // direction.
-    const std::array<int, 2> bounds1s = _li1.SumBounds(x, _grid1.GetSubGrid(ig1));
+    std::array<int, 2> bounds1s = _li1.SumBoundsFull(x, _grid1.GetSubGrid(ig1));
+
+    // Nodes at and beyond x = 1, where distributions vanish, are
+    // not stored.
+    bounds1s[1] = std::min(bounds1s[1], _grid1.GetSubGrid(ig1).nx());
 
     // Accumulate interpolating functions
     std::vector<double> dintp1s(bounds1s[1] - bounds1s[0]);
@@ -227,8 +237,9 @@ namespace apfel
     const int    sgn1 = (b > a ? 1 : -1);
 
     // Find "ig1" such that "x" is on the densest possible grid
+    // Points below the grid are assigned to the first subgrid.
     int ig1;
-    for (ig1 = 0; ig1 < _grid1.nGrids(); ig1++)
+    for (ig1 = 1; ig1 < _grid1.nGrids(); ig1++)
       if(_grid1.GetSubGrid(ig1).xMin() > ao1)
         break;
     ig1--;
@@ -236,7 +247,11 @@ namespace apfel
     // Get summation bounds on the ig1-th subgrid along the first
     // direction.
     const std::array<int, 2> boundsa1s = _li1.SumBounds(ao1, _grid1.GetSubGrid(ig1));
-    const std::array<int, 2> boundsb1s = _li1.SumBounds(bo1, _grid1.GetSubGrid(ig1));
+    std::array<int, 2> boundsb1s = _li1.SumBoundsFull(bo1, _grid1.GetSubGrid(ig1));
+
+    // Nodes at and beyond x = 1, where distributions vanish, are
+    // not stored.
+    boundsb1s[1] = std::min(boundsb1s[1], _grid1.GetSubGrid(ig1).nx());
 
     // Accumulate interpolating functions
     std::vector<double> iintp1s(boundsb1s[1] - boundsa1s[0]);

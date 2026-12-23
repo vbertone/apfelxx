@@ -160,7 +160,10 @@ namespace apfel
   //_________________________________________________________________________
   Distribution Distribution::Derivative() const
   {
-    return Distribution{this->_grid, [=, this] (double const& x) -> double { return this->Derive(x - eps10); } };
+    // Make sure not to fall below the first node of the grid, where
+    // the derivative vanishes.
+    const double xmin = this->_grid.GetJointGrid().GetGrid().front();
+    return Distribution{this->_grid, [=, this] (double const& x) -> double { return this->Derive(std::max(x * ( 1 - eps10 ), xmin)); } };
   }
 
   //_________________________________________________________________________

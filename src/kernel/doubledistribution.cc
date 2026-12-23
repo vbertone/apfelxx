@@ -64,7 +64,7 @@ namespace apfel
     _g1(d1.GetGrid()),
     _g2(d2.GetGrid()),
     _li1(LagrangeInterpolator{_g1}),
-    _li2(LagrangeInterpolator{_g1})
+    _li2(LagrangeInterpolator{_g2})
   {
     // Get distributions of the joint grids
     const std::vector<double> jg1 = d1.GetDistributionJointGrid();
@@ -88,8 +88,8 @@ namespace apfel
         for (int ig2 = 0; ig2 < (int) _dDSubGrid[ig1].size(); ig2++)
           {
             _dDSubGrid[ig1][ig2].resize(sg1[ig1].size(), sg2[ig2].size());
-            for (int ix1 = 0; ix1 < (int) sg1.size(); ix1++)
-              for (int ix2 = 0; ix2 < (int) sg2.size(); ix2++)
+            for (int ix1 = 0; ix1 < (int) sg1[ig1].size(); ix1++)
+              for (int ix2 = 0; ix2 < (int) sg2[ig2].size(); ix2++)
                 _dDSubGrid[ig1][ig2](ix1, ix2) = sg1[ig1][ix1] * sg2[ig2][ix2];
           }
       }
@@ -183,8 +183,8 @@ namespace apfel
   double DoubleDistribution::Derive(double const& x1, double const& x2) const
   {
     // Get summation bounds
-    const std::array<int, 2> bounds1 = _li1.SumBounds(x1, _g1.GetJointGrid());
-    const std::array<int, 2> bounds2 = _li2.SumBounds(x2, _g2.GetJointGrid());
+    const std::array<int, 2> bounds1 = _li1.SumBoundsFull(x1, _g1.GetJointGrid());
+    const std::array<int, 2> bounds2 = _li2.SumBoundsFull(x2, _g2.GetJointGrid());
 
     // Accumulate interpolating functions
     std::vector<double> dintp1(bounds1[1] - bounds1[0]);
@@ -216,9 +216,9 @@ namespace apfel
 
     // Get summation bounds
     const std::array<int, 2> boundsa1 = _li1.SumBounds(ao1, _g1.GetJointGrid());
-    const std::array<int, 2> boundsb1 = _li1.SumBounds(bo1, _g1.GetJointGrid());
+    const std::array<int, 2> boundsb1 = _li1.SumBoundsFull(bo1, _g1.GetJointGrid());
     const std::array<int, 2> boundsa2 = _li2.SumBounds(ao2, _g2.GetJointGrid());
-    const std::array<int, 2> boundsb2 = _li2.SumBounds(bo2, _g2.GetJointGrid());
+    const std::array<int, 2> boundsb2 = _li2.SumBoundsFull(bo2, _g2.GetJointGrid());
 
     // Accumulate interpolating functions
     std::vector<double> iintp1(boundsb1[1] - boundsa1[0]);
@@ -262,8 +262,9 @@ namespace apfel
     // Now take care of the subgrids. ig1 has to correspond to the
     // subgrid index along the first direction such that "x1" is on
     // the denser grid possible.
+    // Points below the grid are assigned to the first subgrid.
     int ig1;
-    for (ig1 = 0; ig1 < _g1.nGrids(); ig1++)
+    for (ig1 = 1; ig1 < _g1.nGrids(); ig1++)
       if(_g1.GetSubGrid(ig1).xMin() > x1)
         break;
     ig1--;
@@ -320,8 +321,9 @@ namespace apfel
     // Now take care of the subgrids. ig2 has to correspond to the
     // subgrid index along the second direction such that "x2" is on
     // the denser grid possible.
+    // Points below the grid are assigned to the first subgrid.
     int ig2;
-    for (ig2 = 0; ig2 < _g2.nGrids(); ig2++)
+    for (ig2 = 1; ig2 < _g2.nGrids(); ig2++)
       if(_g2.GetSubGrid(ig2).xMin() > x2)
         break;
     ig2--;
@@ -358,7 +360,7 @@ namespace apfel
   {
     // Get summation bounds on the joint grid along the first
     // direction.
-    const std::array<int, 2> bounds1j = _li1.SumBounds(x1, _g1.GetJointGrid());
+    const std::array<int, 2> bounds1j = _li1.SumBoundsFull(x1, _g1.GetJointGrid());
 
     // Accumulate interpolating functions
     std::vector<double> dintp1j(bounds1j[1] - bounds1j[0]);
@@ -378,15 +380,16 @@ namespace apfel
     // Now take care of the subgrids. ig1 has to correspond to the
     // subgrid index along the first direction such that "x1" is on
     // the denser grid possible.
+    // Points below the grid are assigned to the first subgrid.
     int ig1;
-    for (ig1 = 0; ig1 < _g1.nGrids(); ig1++)
+    for (ig1 = 1; ig1 < _g1.nGrids(); ig1++)
       if(_g1.GetSubGrid(ig1).xMin() > x1)
         break;
     ig1--;
 
     // Get summation bounds on the ig1-th subgrid along the first
     // direction.
-    const std::array<int, 2> bounds1s = _li1.SumBounds(x1, _g1.GetSubGrid(ig1));
+    const std::array<int, 2> bounds1s = _li1.SumBoundsFull(x1, _g1.GetSubGrid(ig1));
 
     // Accumulate interpolating functions
     std::vector<double> dintp1s(bounds1s[1] - bounds1s[0]);
@@ -416,7 +419,7 @@ namespace apfel
   {
     // Get summation bounds on the joint grid along the second
     // direction.
-    const std::array<int, 2> bounds2j = _li2.SumBounds(x2, _g2.GetJointGrid());
+    const std::array<int, 2> bounds2j = _li2.SumBoundsFull(x2, _g2.GetJointGrid());
 
     // Accumulate interpolating functions
     std::vector<double> dintp2j(bounds2j[1] - bounds2j[0]);
@@ -436,15 +439,16 @@ namespace apfel
     // Now take care of the subgrids. ig2 has to correspond to the
     // subgrid index along the second direction such that "x2" is on
     // the denser grid possible.
+    // Points below the grid are assigned to the first subgrid.
     int ig2;
-    for (ig2 = 0; ig2 < _g2.nGrids(); ig2++)
+    for (ig2 = 1; ig2 < _g2.nGrids(); ig2++)
       if(_g2.GetSubGrid(ig2).xMin() > x2)
         break;
     ig2--;
 
     // Get summation bounds on the igw-th subgrid along the second
     // direction.
-    const std::array<int, 2> bounds2s = _li2.SumBounds(x2, _g2.GetSubGrid(ig2));
+    const std::array<int, 2> bounds2s = _li2.SumBoundsFull(x2, _g2.GetSubGrid(ig2));
 
     // Accumulate interpolating functions
     std::vector<double> dintp2s(bounds2s[1] - bounds2s[0]);
@@ -480,7 +484,7 @@ namespace apfel
     // Get summation bounds on the joint grid along the first
     // direction.
     const std::array<int, 2> boundsa1j = _li1.SumBounds(ao1, _g1.GetJointGrid());
-    const std::array<int, 2> boundsb1j = _li1.SumBounds(bo1, _g1.GetJointGrid());
+    const std::array<int, 2> boundsb1j = _li1.SumBoundsFull(bo1, _g1.GetJointGrid());
 
     // Accumulate interpolating functions
     std::vector<double> iintp1j(boundsb1j[1] - boundsa1j[0]);
@@ -500,8 +504,9 @@ namespace apfel
     // Now take care of the subgrids. ig1 has to correspond to the
     // subgrid index along the first direction such that the lower
     // bound "ao1" is on the denser grid possible.
+    // Points below the grid are assigned to the first subgrid.
     int ig1;
-    for (ig1 = 0; ig1 < _g1.nGrids(); ig1++)
+    for (ig1 = 1; ig1 < _g1.nGrids(); ig1++)
       if(_g1.GetSubGrid(ig1).xMin() > ao1)
         break;
     ig1--;
@@ -509,7 +514,7 @@ namespace apfel
     // Get summation bounds on the ig1-th subgrid along the first
     // direction.
     const std::array<int, 2> boundsa1s = _li1.SumBounds(ao1, _g1.GetSubGrid(ig1));
-    const std::array<int, 2> boundsb1s = _li1.SumBounds(bo1, _g1.GetSubGrid(ig1));
+    const std::array<int, 2> boundsb1s = _li1.SumBoundsFull(bo1, _g1.GetSubGrid(ig1));
 
     // Accumulate interpolating functions
     std::vector<double> iintp1s(boundsb1s[1] - boundsa1s[0]);
@@ -545,7 +550,7 @@ namespace apfel
     // Get summation bounds on the joint grid along the second
     // direction.
     const std::array<int, 2> boundsa2j = _li2.SumBounds(ao2, _g2.GetJointGrid());
-    const std::array<int, 2> boundsb2j = _li2.SumBounds(bo2, _g2.GetJointGrid());
+    const std::array<int, 2> boundsb2j = _li2.SumBoundsFull(bo2, _g2.GetJointGrid());
 
     // Accumulate interpolating functions
     std::vector<double> iintp2j(boundsb2j[1] - boundsa2j[0]);
@@ -565,8 +570,9 @@ namespace apfel
     // Now take care of the subgrids. ig2 has to correspond to the
     // subgrid index along the second direction such that the lower
     // bound "ao2" is on the denser grid possible.
+    // Points below the grid are assigned to the first subgrid.
     int ig2;
-    for (ig2 = 0; ig2 < _g2.nGrids(); ig2++)
+    for (ig2 = 1; ig2 < _g2.nGrids(); ig2++)
       if(_g2.GetSubGrid(ig2).xMin() > ao2)
         break;
     ig2--;
@@ -574,7 +580,7 @@ namespace apfel
     // Get summation bounds on the igw-th subgrid along the second
     // direction.
     const std::array<int, 2> boundsa2s = _li2.SumBounds(ao2, _g2.GetSubGrid(ig2));
-    const std::array<int, 2> boundsb2s = _li2.SumBounds(bo2, _g2.GetSubGrid(ig2));
+    const std::array<int, 2> boundsb2s = _li2.SumBoundsFull(bo2, _g2.GetSubGrid(ig2));
 
     // Accumulate interpolating functions
     std::vector<double> iintp2s(boundsb2s[1] - boundsa2s[0]);
@@ -602,7 +608,14 @@ namespace apfel
   //_________________________________________________________________________
   DoubleDistribution DoubleDistribution::Derivative() const
   {
-    return DoubleDistribution{this->_g1, this->_g2, [=, this] (double const& x1, double const& x2) -> double { return this->Derive(x1 - eps10, x2 - eps10); } };
+    // Make sure not to fall below the first nodes of the grids,
+    // where the derivative vanishes.
+    const double x1min = this->_g1.GetJointGrid().GetGrid().front();
+    const double x2min = this->_g2.GetJointGrid().GetGrid().front();
+    return DoubleDistribution{this->_g1, this->_g2, [=, this] (double const& x1, double const& x2) -> double
+      {
+        return this->Derive(std::max(x1 * ( 1 - eps10 ), x1min), std::max(x2 * ( 1 - eps10 ), x2min));
+      }};
   }
 
   //_________________________________________________________________________

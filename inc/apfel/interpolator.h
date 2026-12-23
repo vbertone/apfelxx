@@ -172,6 +172,19 @@ namespace apfel
     virtual std::array<int, 2> SumBounds(double const& x, SubGrid const& sg) const = 0;
 
     /**
+     * @brief This function returns the same bounds as "SumBounds"
+     * except when "x" coincides with a node of the grid. In this
+     * case, "SumBounds" returns the node itself because all of the
+     * other interpolating functions vanish there. This is however not
+     * true for their derivatives and integrals, for which all of the
+     * nodes of the interpolation range are to be included.
+     * @param x: the value in x to be interpolated
+     * @param sg: the SubGrid over which the interpolant is defined
+     * @return the lower and upper bounds of the grid index
+     */
+    std::array<int, 2> SumBoundsFull(double const& x, SubGrid const& sg) const;
+
+    /**
      * @name Getters
      */
     ///@{

@@ -90,7 +90,7 @@ namespace apfel
             for (int alpha = 0; alpha < (int) _dOperator[ig1][ig2].size(1); alpha++)
               {
                 _dOperator[ig1][ig2](beta, alpha).resize(nx2);
-                for (int delta = 0; delta < (int) nx1; delta++)
+                for (int delta = 0; delta < (int) nx2; delta++)
                   _dOperator[ig1][ig2](beta, alpha)[delta] = O1g[ig1](beta, alpha) * d2g[ig2][delta];
               }
         }
@@ -148,15 +148,20 @@ namespace apfel
   Operator OperatorDistribution::Evaluate(double const& x) const
   {
     // Find "ig2" such that "x" is on the densest possible grid
+    // Points below the grid are assigned to the first subgrid.
     int ig2;
-    for (ig2 = 0; ig2 < _grid2.nGrids(); ig2++)
+    for (ig2 = 1; ig2 < _grid2.nGrids(); ig2++)
       if(_grid2.GetSubGrid(ig2).xMin() > x)
         break;
     ig2--;
 
     // Get summation bounds on the ig2-th subgrid along the second
     // direction.
-    const std::array<int, 2> bounds2s = _li2.SumBounds(x, _grid2.GetSubGrid(ig2));
+    std::array<int, 2> bounds2s = _li2.SumBounds(x, _grid2.GetSubGrid(ig2));
+
+    // Nodes at and beyond x = 1, where distributions vanish, are
+    // not stored.
+    bounds2s[1] = std::min(bounds2s[1], _grid2.GetSubGrid(ig2).nx());
 
     // Accumulate interpolating functions
     std::vector<double> intp2s(bounds2s[1] - bounds2s[0]);
@@ -176,7 +181,7 @@ namespace apfel
         op[ig1].resize(1, nx1s);
         for (int beta = 0; beta < nx1s; beta++)
           for (int delta = 0; delta < bounds2s[1] - bounds2s[0]; delta++)
-            op[ig1](0, delta) += intp2s[delta] * _dOperator[ig1][ig2](0, beta)[delta + bounds2s[0]];
+            op[ig1](0, beta) += intp2s[delta] * _dOperator[ig1][ig2](0, beta)[delta + bounds2s[0]];
       }
 
     return Operator{_grid1, op};
@@ -186,15 +191,20 @@ namespace apfel
   Operator OperatorDistribution::Derive(double const& x) const
   {
     // Find "ig2" such that "x" is on the densest possible grid
+    // Points below the grid are assigned to the first subgrid.
     int ig2;
-    for (ig2 = 0; ig2 < _grid2.nGrids(); ig2++)
+    for (ig2 = 1; ig2 < _grid2.nGrids(); ig2++)
       if(_grid2.GetSubGrid(ig2).xMin() > x)
         break;
     ig2--;
 
     // Get summation bounds on the ig2-th subgrid along the second
     // direction.
-    const std::array<int, 2> bounds2s = _li2.SumBounds(x, _grid2.GetSubGrid(ig2));
+    std::array<int, 2> bounds2s = _li2.SumBoundsFull(x, _grid2.GetSubGrid(ig2));
+
+    // Nodes at and beyond x = 1, where distributions vanish, are
+    // not stored.
+    bounds2s[1] = std::min(bounds2s[1], _grid2.GetSubGrid(ig2).nx());
 
     // Accumulate interpolating functions
     std::vector<double> dintp2s(bounds2s[1] - bounds2s[0]);
@@ -214,7 +224,7 @@ namespace apfel
         op[ig1].resize(1, nx1s);
         for (int beta = 0; beta < nx1s; beta++)
           for (int delta = 0; delta < bounds2s[1] - bounds2s[0]; delta++)
-            op[ig1](0, delta) += dintp2s[delta] * _dOperator[ig1][ig2](0, beta)[delta + bounds2s[0]];
+            op[ig1](0, beta) += dintp2s[delta] * _dOperator[ig1][ig2](0, beta)[delta + bounds2s[0]];
       }
 
     return Operator{_grid1, op};
@@ -229,8 +239,9 @@ namespace apfel
     const int    sgn2 = (b > a ? 1 : -1);
 
     // Find "ig2" such that "x" is on the densest possible grid
+    // Points below the grid are assigned to the first subgrid.
     int ig2;
-    for (ig2 = 0; ig2 < _grid2.nGrids(); ig2++)
+    for (ig2 = 1; ig2 < _grid2.nGrids(); ig2++)
       if(_grid2.GetSubGrid(ig2).xMin() > ao2)
         break;
     ig2--;
@@ -238,7 +249,11 @@ namespace apfel
     // Get summation bounds on the ig2-th subgrid along the second
     // direction.
     const std::array<int, 2> boundsa2s = _li2.SumBounds(ao2, _grid2.GetSubGrid(ig2));
-    const std::array<int, 2> boundsb2s = _li2.SumBounds(bo2, _grid2.GetSubGrid(ig2));
+    std::array<int, 2> boundsb2s = _li2.SumBoundsFull(bo2, _grid2.GetSubGrid(ig2));
+
+    // Nodes at and beyond x = 1, where distributions vanish, are
+    // not stored.
+    boundsb2s[1] = std::min(boundsb2s[1], _grid2.GetSubGrid(ig2).nx());
 
     // Accumulate interpolating functions
     std::vector<double> iintp2s(boundsb2s[1] - boundsa2s[0]);
@@ -306,7 +321,7 @@ namespace apfel
           {
             const std::pair<int, int> m2 = sjmap2[delta];
             for (int alpha = m1.second; alpha < _grid1.GetSubGrid(m1.first).nx(); alpha++)
-              j(beta, delta) += _dOperator[m1.first][m2.first](0, alpha - m2.second)[m2.second] * dj[jsmap1[m1.first][alpha]];
+              j(beta, delta) += _dOperator[m1.first][m2.first](0, alpha - m1.second)[m2.second] * dj[jsmap1[m1.first][alpha]];
           }
       }
 

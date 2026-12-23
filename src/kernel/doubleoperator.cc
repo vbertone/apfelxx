@@ -233,8 +233,8 @@ namespace apfel
               for (int alpha = beta; alpha < (int) _dOperator[ig1][ig2].size(1); alpha++)
                 {
                   _dOperator[ig1][ig2](beta, alpha).resize(1, nx2);
-                  for (int delta = 0; delta < (int) _dOperator[ig1][ig2](alpha, beta).size(0); delta++)
-                    for (int gamma = delta; gamma < (int) _dOperator[ig1][ig2](alpha, beta).size(1); gamma++)
+                  for (int delta = 0; delta < (int) _dOperator[ig1][ig2](beta, alpha).size(0); delta++)
+                    for (int gamma = delta; gamma < (int) _dOperator[ig1][ig2](beta, alpha).size(1); gamma++)
                       _dOperator[ig1][ig2](beta, alpha)(delta, gamma) = o1[ig1](beta, alpha) * o2[ig2](delta, gamma);
                 }
           }
@@ -557,7 +557,8 @@ namespace apfel
       for (int ig2 = 0; ig2 < (int) v[ig1].size(); ig2++)
         {
           // Set operator entries to zero
-          _dOperator[ig1][ig2].set(0);
+          for (int beta = 0; beta < (int) _dOperator[ig1][ig2].size(1); beta++)
+            _dOperator[ig1][ig2](0, beta).set(0);
 
           // The product between the operators is done ussuming that
           // the first dimension of both pairs of indices is one,

@@ -87,9 +87,23 @@ namespace apfel
   }
 
   //_________________________________________________________________________________
+  std::array<int, 2> Interpolator::SumBoundsFull(double const& x, SubGrid const& sg) const
+  {
+    std::array<int, 2> bounds = SumBounds(x, sg);
+
+    // If the bounds select one single node, extend them to the
+    // full interpolation range. Do not do it for the node at x = 1
+    // because distributions vanish beyond that.
+    if (bounds[1] == bounds[0] + 1 && bounds[0] < sg.nx())
+      bounds[1] += sg.InterDegree();
+
+    return bounds;
+  }
+
+  //_________________________________________________________________________________
   double Interpolator::Derive(double const& x) const
   {
-    const std::array<int, 2> bounds = SumBounds(x, _grid.GetJointGrid());
+    const std::array<int, 2> bounds = SumBoundsFull(x, _grid.GetJointGrid());
     double result = 0;
     for (int beta = bounds[0]; beta < bounds[1]; beta++)
       result += DerInterpolant(beta, x, _grid.GetJointGrid()) * _distributionJointGrid[beta];
@@ -107,7 +121,7 @@ namespace apfel
 
     // Get summation bounds
     const std::array<int, 2> boundsa = SumBounds(ao, _grid.GetJointGrid());
-    const std::array<int, 2> boundsb = SumBounds(bo, _grid.GetJointGrid());
+    const std::array<int, 2> boundsb = SumBoundsFull(bo, _grid.GetJointGrid());
 
     // Interpolate
     double result = 0;

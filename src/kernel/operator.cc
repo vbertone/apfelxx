@@ -87,23 +87,43 @@ namespace apfel
     _gpd(false),
     _extended(true)
   {
+    // Interpolator object for the interpolating functions
+    const LagrangeInterpolator li{_grid};
+
     // Contruct extended operator
     for (int ig = 0; ig < _grid.nGrids(); ig++)
       {
-        // Get number of grid nodes of current subgrid
-        const int nx = _grid.GetSubGrid(ig).nx();
+        // Get current subgrid and number of nodes
+        const SubGrid& sg = _grid.GetSubGrid(ig);
+        const int nx = sg.nx();
 
         // Define and operator matrices on the currect subgrid
         matrix<double> sgMop{(size_t) nx, (size_t) nx};
 
         // Get vector of nodes on the current subgrid
-        const std::vector<double> xv = _grid.GetSubGrid(ig).GetGrid();
+        const std::vector<double>& xv = sg.GetGrid();
 
         for (int beta = 0; beta < nx; beta++)
           {
-            const std::vector<double> Dop  = op.Evaluate(xv[beta] / eta).GetDistributionSubGrid()[ig];
-            for (int alpha = 0; alpha < nx; alpha++)
-              sgMop(beta, alpha) = Dop[alpha];
+            const double xe = xv[beta] / eta;
+            if (op._extended)
+              {
+                const std::vector<double> Dop = op.Evaluate(xe).GetDistributionSubGrid()[ig];
+                for (int alpha = 0; alpha < nx; alpha++)
+                  sgMop(beta, alpha) = Dop[alpha];
+              }
+            else
+              {
+                // Same as "Evaluate" but limited to the current subgrid
+                // and to the non-null entries of the operator.
+                const std::array<int, 2> bounds = li.SumBounds(xe, sg);
+                for (int gamma = std::max(bounds[0], 0); gamma < std::min(bounds[1], nx); gamma++)
+                  {
+                    const double w = li.Interpolant(gamma, xe, sg);
+                    for (int alpha = gamma; alpha < nx; alpha++)
+                      sgMop(beta, alpha) += w * op._Operator[ig](0, alpha - gamma);
+                  }
+              }
           }
 
         // Push back subgrid matrices
@@ -193,9 +213,14 @@ namespace apfel
           }
       }
 
-    // Finally extend operator if requested
-    if(_extended)
-      Extend();
+    // Finally extend operator if requested. The flag has to be reset
+    // first because "Extend" does nothing on operators that are already
+    // flagged as extended.
+    if (_extended)
+      {
+        _extended = false;
+        Extend();
+      }
   }
 
   //_________________________________________________________________________
@@ -353,10 +378,10 @@ namespace apfel
             // alpha - beta). Otherwise, the operator matrix is
             // assumed to be a full nx^2 matrix.
             if (_extended)
-              for (int beta = bounds[0]; beta < std::min(bounds[1], nx + 1); beta++)
+              for (int beta = std::max(bounds[0], 0); beta < std::min(bounds[1], nx); beta++)
                 dsg[ig][alpha] += d.Interpolant(beta, x, _grid.GetSubGrid(ig)) * _Operator[ig](beta, alpha);
             else
-              for (int beta = bounds[0]; beta < std::min(bounds[1], alpha + 1); beta++)
+              for (int beta = std::max(bounds[0], 0); beta < std::min(bounds[1], alpha + 1); beta++)
                 dsg[ig][alpha] += d.Interpolant(beta, x, _grid.GetSubGrid(ig)) * _Operator[ig](0, alpha - beta);
           }
       }
@@ -367,7 +392,7 @@ namespace apfel
 
     // Determine sub-grid to use to fill in the joint distribution
     int jg;
-    for (jg = ng - 1; jg >= 0; jg--)
+    for (jg = ng - 1; jg > 0; jg--)
       if (x >= _grid.GetSubGrid(jg).xMin())
         break;
 

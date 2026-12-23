@@ -202,6 +202,160 @@ namespace apfel
                                                                                                                   double              const& IntEps = 1e-5);
 
   /**
+   * @brief The InitializeF2CCPlusObjectsMassive precomputes the
+   * perturbative coefficients of coefficient functions for combination
+   * ( F2(nu) + F2(nubar) ) / 2 in the massive scheme and store them in
+   * the 'StructureFunctionObjects' structure.
+   * @param g: the x-space grid
+   * @param Masses: the heavy quark masses
+   * @param IntEps: the integration accuracy (default: 10<SUP>-5</SUP>})
+   * @param nxi: the number of nodes of the grid in &xi; = Q<SUP>2</SUP>/M<SUP>2</SUP> (default: 150)
+   * @param ximin: the lower bound of the grid in &xi; (default: 0.05)
+   * @param ximax: the upper bound of the grid in &xi; (default: 10000)
+   * @param intdeg: the interpolation degree on the grid in &xi; (default: 3)
+   * @param lambda: the value of the parameter in the function ln(ln(&xi;/&Lambda;<SUP>2</SUP>)) used for the tabulation (default: 0.0005)
+   * @return A StructureFunctionObjects-valued function
+   * @note This function and the analogous ones for the other
+   * combinations of CC structure functions are accurate up to
+   * O(&alpha;<SUB>s</SUB><SUP>2</SUP>)
+   * (https://arxiv.org/pdf/2606.21702.pdf). At
+   * O(&alpha;<SUB>s</SUB><SUP>3</SUP>), only the zero-mass coefficient
+   * functions for the light components are included.
+   * @note The components for which both quarks coupling to the W are
+   * massive are not available and set to zero. Moreover, corrections
+   * to the production of a heavy quark due to a second heavy flavour
+   * are not included.
+   */
+  std::function<StructureFunctionObjects(double const&, std::vector<double> const&)> InitializeF2CCPlusObjectsMassive(Grid                const& g,
+                                                                                                                      std::vector<double> const& Masses,
+                                                                                                                      double              const& IntEps = 1e-5,
+                                                                                                                      int                 const& nxi    = 150,
+                                                                                                                      double              const& ximin  = 0.05,
+                                                                                                                      double              const& ximax  = 10000,
+                                                                                                                      int                 const& intdeg = 3,
+                                                                                                                      double              const& lambda = 0.0005);
+
+  /**
+   * @brief The InitializeF2CCMinusObjectsMassive precomputes the
+   * perturbative coefficients of coefficient functions for combination
+   * ( F2(nu) - F2(nubar) ) / 2 in the massive scheme and store them in
+   * the 'StructureFunctionObjects' structure.
+   * @param g: the x-space grid
+   * @param Masses: the heavy quark masses
+   * @param IntEps: the integration accuracy (default: 10<SUP>-5</SUP>})
+   * @param nxi: the number of nodes of the grid in &xi; = Q<SUP>2</SUP>/M<SUP>2</SUP> (default: 150)
+   * @param ximin: the lower bound of the grid in &xi; (default: 0.05)
+   * @param ximax: the upper bound of the grid in &xi; (default: 10000)
+   * @param intdeg: the interpolation degree on the grid in &xi; (default: 3)
+   * @param lambda: the value of the parameter in the function ln(ln(&xi;/&Lambda;<SUP>2</SUP>)) used for the tabulation (default: 0.0005)
+   * @return A StructureFunctionObjects-valued function
+   */
+  std::function<StructureFunctionObjects(double const&, std::vector<double> const&)> InitializeF2CCMinusObjectsMassive(Grid                const& g,
+                                                                                                                       std::vector<double> const& Masses,
+                                                                                                                       double              const& IntEps = 1e-5,
+                                                                                                                       int                 const& nxi    = 150,
+                                                                                                                       double              const& ximin  = 0.05,
+                                                                                                                       double              const& ximax  = 10000,
+                                                                                                                       int                 const& intdeg = 3,
+                                                                                                                       double              const& lambda = 0.0005);
+
+  /**
+   * @brief The InitializeFLCCPlusObjectsMassive precomputes the
+   * perturbative coefficients of coefficient functions for combination
+   * ( FL(nu) + FL(nubar) ) / 2 in the massive scheme and store them in
+   * the 'StructureFunctionObjects' structure.
+   * @param g: the x-space grid
+   * @param Masses: the heavy quark masses
+   * @param IntEps: the integration accuracy (default: 10<SUP>-5</SUP>})
+   * @param nxi: the number of nodes of the grid in &xi; = Q<SUP>2</SUP>/M<SUP>2</SUP> (default: 150)
+   * @param ximin: the lower bound of the grid in &xi; (default: 0.05)
+   * @param ximax: the upper bound of the grid in &xi; (default: 10000)
+   * @param intdeg: the interpolation degree on the grid in &xi; (default: 3)
+   * @param lambda: the value of the parameter in the function ln(ln(&xi;/&Lambda;<SUP>2</SUP>)) used for the tabulation (default: 0.0005)
+   * @return A StructureFunctionObjects-valued function
+   */
+  std::function<StructureFunctionObjects(double const&, std::vector<double> const&)> InitializeFLCCPlusObjectsMassive(Grid                const& g,
+                                                                                                                      std::vector<double> const& Masses,
+                                                                                                                      double              const& IntEps = 1e-5,
+                                                                                                                      int                 const& nxi    = 150,
+                                                                                                                      double              const& ximin  = 0.05,
+                                                                                                                      double              const& ximax  = 10000,
+                                                                                                                      int                 const& intdeg = 3,
+                                                                                                                      double              const& lambda = 0.0005);
+
+  /**
+   * @brief The InitializeFLCCMinusObjectsMassive precomputes the
+   * perturbative coefficients of coefficient functions for combination
+   * ( FL(nu) - FL(nubar) ) / 2 in the massive scheme and store them in
+   * the 'StructureFunctionObjects' structure.
+   * @param g: the x-space grid
+   * @param Masses: the heavy quark masses
+   * @param IntEps: the integration accuracy (default: 10<SUP>-5</SUP>})
+   * @param nxi: the number of nodes of the grid in &xi; = Q<SUP>2</SUP>/M<SUP>2</SUP> (default: 150)
+   * @param ximin: the lower bound of the grid in &xi; (default: 0.05)
+   * @param ximax: the upper bound of the grid in &xi; (default: 10000)
+   * @param intdeg: the interpolation degree on the grid in &xi; (default: 3)
+   * @param lambda: the value of the parameter in the function ln(ln(&xi;/&Lambda;<SUP>2</SUP>)) used for the tabulation (default: 0.0005)
+   * @return A StructureFunctionObjects-valued function
+   */
+  std::function<StructureFunctionObjects(double const&, std::vector<double> const&)> InitializeFLCCMinusObjectsMassive(Grid                const& g,
+                                                                                                                       std::vector<double> const& Masses,
+                                                                                                                       double              const& IntEps = 1e-5,
+                                                                                                                       int                 const& nxi    = 150,
+                                                                                                                       double              const& ximin  = 0.05,
+                                                                                                                       double              const& ximax  = 10000,
+                                                                                                                       int                 const& intdeg = 3,
+                                                                                                                       double              const& lambda = 0.0005);
+
+  /**
+   * @brief The InitializeF3CCPlusObjectsMassive precomputes the
+   * perturbative coefficients of coefficient functions for combination
+   * ( F3(nu) + F3(nubar) ) / 2 in the massive scheme and store them in
+   * the 'StructureFunctionObjects' structure.
+   * @param g: the x-space grid
+   * @param Masses: the heavy quark masses
+   * @param IntEps: the integration accuracy (default: 10<SUP>-5</SUP>})
+   * @param nxi: the number of nodes of the grid in &xi; = Q<SUP>2</SUP>/M<SUP>2</SUP> (default: 150)
+   * @param ximin: the lower bound of the grid in &xi; (default: 0.05)
+   * @param ximax: the upper bound of the grid in &xi; (default: 10000)
+   * @param intdeg: the interpolation degree on the grid in &xi; (default: 3)
+   * @param lambda: the value of the parameter in the function ln(ln(&xi;/&Lambda;<SUP>2</SUP>)) used for the tabulation (default: 0.0005)
+   * @return A StructureFunctionObjects-valued function
+   */
+  std::function<StructureFunctionObjects(double const&, std::vector<double> const&)> InitializeF3CCPlusObjectsMassive(Grid                const& g,
+                                                                                                                      std::vector<double> const& Masses,
+                                                                                                                      double              const& IntEps = 1e-5,
+                                                                                                                      int                 const& nxi    = 150,
+                                                                                                                      double              const& ximin  = 0.05,
+                                                                                                                      double              const& ximax  = 10000,
+                                                                                                                      int                 const& intdeg = 3,
+                                                                                                                      double              const& lambda = 0.0005);
+
+  /**
+   * @brief The InitializeF3CCMinusObjectsMassive precomputes the
+   * perturbative coefficients of coefficient functions for combination
+   * ( F3(nu) - F3(nubar) ) / 2 in the massive scheme and store them in
+   * the 'StructureFunctionObjects' structure.
+   * @param g: the x-space grid
+   * @param Masses: the heavy quark masses
+   * @param IntEps: the integration accuracy (default: 10<SUP>-5</SUP>})
+   * @param nxi: the number of nodes of the grid in &xi; = Q<SUP>2</SUP>/M<SUP>2</SUP> (default: 150)
+   * @param ximin: the lower bound of the grid in &xi; (default: 0.05)
+   * @param ximax: the upper bound of the grid in &xi; (default: 10000)
+   * @param intdeg: the interpolation degree on the grid in &xi; (default: 3)
+   * @param lambda: the value of the parameter in the function ln(ln(&xi;/&Lambda;<SUP>2</SUP>)) used for the tabulation (default: 0.0005)
+   * @return A StructureFunctionObjects-valued function
+   */
+  std::function<StructureFunctionObjects(double const&, std::vector<double> const&)> InitializeF3CCMinusObjectsMassive(Grid                const& g,
+                                                                                                                       std::vector<double> const& Masses,
+                                                                                                                       double              const& IntEps = 1e-5,
+                                                                                                                       int                 const& nxi    = 150,
+                                                                                                                       double              const& ximin  = 0.05,
+                                                                                                                       double              const& ximax  = 10000,
+                                                                                                                       int                 const& intdeg = 3,
+                                                                                                                       double              const& lambda = 0.0005);
+
+  /**
    * @brief The InitializeF2NCObjectsMassive precomputes the
    * perturbative coefficients of coefficient functions for NC F2 in
    * the massive scheme and store them in the

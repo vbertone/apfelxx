@@ -1193,6 +1193,313 @@ namespace apfel
   }
 
   //_____________________________________________________________________________
+  // Function that initialises the massive CC structure functions. It
+  // is common to F2, FL, and xF3, and to the "Plus" and "Minus"
+  // combinations that involve T- and V-like distributions,
+  // respectively.
+  static std::function<StructureFunctionObjects(double const&, std::vector<double> const&)> InitializeCCObjectsMassive(std::string              const& name,
+                                                                                                                       Cm2CC::StructureFunction const& sf,
+                                                                                                                       bool                     const& plus,
+                                                                                                                       Grid                     const& g,
+                                                                                                                       std::vector<double>      const& Masses,
+                                                                                                                       double                   const& IntEps,
+                                                                                                                       int                      const& nxi,
+                                                                                                                       double                   const& ximin,
+                                                                                                                       double                   const& ximax,
+                                                                                                                       int                      const& intdeg,
+                                                                                                                       double                   const& lambda)
+  {
+    // Make sure that the vector of masses contains all the 6 masses.
+    if (Masses.size() != 6)
+      throw std::runtime_error(error("Initialize" + name + "ObjectsMassive", "The vector of masses has to contain exactly 6 ordered masses."));
+
+    // Determine number of active flavours
+    int actnf = 0;
+    for (auto const& m : Masses)
+      if (m < eps8)
+        actnf++;
+
+    // Initalise DGLAP objects need for scale variations
+    const auto PDFObj = InitializeDglapObjectsQCDOme(g, std::vector<double>(actnf, 0.));
+
+    report("Initializing StructureFunctionObjects for " + name + " Massive with " + std::to_string(actnf) + " active flavours... ");
+    Timer t;
+
+    // Structure function flags
+    const bool Is3 = (sf == Cm2CC::F3);
+    const bool IsL = (sf == Cm2CC::FL);
+
+    // ===============================================================
+    // The rescaled operators needed for the massive components are
+    // not translationally invariant. Therefore, all of the operators
+    // that enter the structure functions need to be extended.
+    const auto Op = [=, &g] (Expression const& e, bool const& ext) -> Operator { return Operator{g, e, IntEps, false, ext}; };
+    const Operator Id   = Op(Identity{}, false);
+    const Operator Zero = Op(Null{}, true);
+
+    // Function that combines non-singlet, pure-singlet, and gluon
+    // coefficient functions into the operands of the convolution
+    // basis. The sign is only relevant to the "Plus" combination of
+    // F3 in which up- and down-type quarks contribute with opposite
+    // signs. In this case, the non-singlet does not enter the singlet
+    // coefficient function. For the "Minus" combinations, the role of
+    // the pure singlet is played by the total-valence contribution
+    // that is only present in F3.
+    const auto Combine = [=] (Operator const& ns, Operator const& ps, Operator const& gl, int const& sgn) -> std::map<int, Operator>
+    {
+      if (plus)
+        return {{DISCCBasis::CNS, ns}, {DISCCBasis::CS, (Is3 ? ( 6 * sgn ) * ps : ns + 6 * ps)}, {DISCCBasis::CG, sgn * gl}};
+      else
+        return {{DISCCBasis::CNS, ns}, {DISCCBasis::CS, (Is3 ? ns + 6 * ps : Zero)}, {DISCCBasis::CG, Zero}};
+    };
+
+    // Zero-mass coefficient functions for the light components up to
+    // NNNLO.
+    std::vector<std::map<int, Operator>> Light;
+    if (sf == Cm2CC::F2)
+      {
+        Light.push_back(Combine(Op(Identity{}, true), Zero, Zero, 1));
+        Light.push_back(Combine(Op(C21ns{}, true), Zero, (plus ? Op(C21g{}, true) : Zero), 1));
+        Light.push_back(Combine((plus ? Op(C22nsp{actnf}, true) : Op(C22nsm{actnf}, true)),
+                                (plus ? Op(C22ps{}, true) : Zero), (plus ? Op(C22g{}, true) : Zero), 1));
+        Light.push_back(Combine((plus ? Op(C23nsp{actnf, false}, true) : Op(C23nsm{actnf, false}, true)),
+                                (plus ? Op(C23ps{actnf, false}, true) : Zero), (plus ? Op(C23g{actnf, false}, true) : Zero), 1));
+      }
+    else if (sf == Cm2CC::FL)
+      {
+        Light.push_back(Combine(Zero, Zero, Zero, 1));
+        Light.push_back(Combine(Op(CL1ns{}, true), Zero, (plus ? Op(CL1g{}, true) : Zero), 1));
+        Light.push_back(Combine((plus ? Op(CL2nsp{actnf}, true) : Op(CL2nsm{actnf}, true)),
+                                (plus ? Op(CL2ps{}, true) : Zero), (plus ? Op(CL2g{}, true) : Zero), 1));
+        Light.push_back(Combine((plus ? Op(CL3nsp{actnf, false}, true) : Op(CL3nsm{actnf, false}, true)),
+                                (plus ? Op(CL3ps{actnf, false}, true) : Zero), (plus ? Op(CL3g{actnf, false}, true) : Zero), 1));
+      }
+    else
+      {
+        Light.push_back(Combine(Op(Identity{}, true), Zero, Zero, 1));
+        Light.push_back(Combine(Op(C31ns{}, true), Zero, Zero, 1));
+        Light.push_back(Combine((plus ? Op(C32nsp{actnf}, true) : Op(C32nsm{actnf}, true)), Zero, Zero, 1));
+        Light.push_back(Combine((plus ? Op(C33nsp{actnf}, true) : Op(C33nsm{actnf}, true)), (plus ? Zero : Op(C33nsv{}, true)), Zero, 1));
+      }
+
+    // Massive coefficient functions tabulated in xi = Q2 / M2. The
+    // tables are functions of the rescaled Bjorken variable. The
+    // rescaling is applied upon evaluation.
+    const auto Tabulate = [=] (std::function<Operator(double const&)> const& f) -> TabulateObject<Operator>
+    {
+      return TabulateObject<Operator>{[=] (double const& xi) -> Operator { return f(xi / ( 1 + xi )); }, nxi, ximin, ximax, intdeg, {}, lambda};
+    };
+
+    // NLO massive. Contrary to the NNLO, the F3 coefficient functions
+    // do not include the factor lam due to the fact that x (rather
+    // than the rescaled variable) multiplies F3.
+    const TabulateObject<Operator> TabO1ns = Tabulate([=] (double const& lam) -> Operator
+    {
+      return (IsL ? Op(CmL1qCC{lam}, false) : (Is3 ? lam * Op(Cm31qCC{lam}, false) : Op(Cm21qCC{lam}, false)));
+    });
+    const TabulateObject<Operator> TabO1g = Tabulate([=] (double const& lam) -> Operator
+    {
+      return (!plus ? 0 * Id : (IsL ? Op(CmL1gCC{lam}, false) : (Is3 ? lam * Op(Cm31gCC{lam}, false) : Op(Cm21gCC{lam}, false))));
+    });
+
+    // NNLO massive
+    const auto Op2 = [=] (Cm2CC::Channel const& ch, double const& lam) -> Operator { return Op(Cm2CC{sf, ch, actnf, lam}, false); };
+    const TabulateObject<Operator> TabO2ns = Tabulate([=] (double const& lam) -> Operator { return Op2(Cm2CC::QNS, lam) + ( plus ? 1 : - 1 ) * Op2(Cm2CC::QBNS, lam); });
+    const TabulateObject<Operator> TabO2ps = Tabulate([=] (double const& lam) -> Operator { return (plus ? Op2(Cm2CC::PS, lam) : 0 * Id); });
+    const TabulateObject<Operator> TabO2g  = Tabulate([=] (double const& lam) -> Operator { return (plus ? Op2(Cm2CC::G,  lam) : 0 * Id); });
+    const TabulateObject<Operator> TabO23h = Tabulate([=] (double const& lam) -> Operator { return Op2(Cm2CC::Q3H, lam); });
+    const TabulateObject<Operator> TabO22h = Tabulate([=] (double const& lam) -> Operator { return Op2(Cm2CC::Q2H, lam); });
+    const TabulateObject<Operator> TabO20h = Tabulate([=] (double const& lam) -> Operator { return Op2(Cm2CC::Q0H, lam); });
+
+    // Vector of distributions to skip
+    const std::vector<int> skip = (plus ? std::vector<int>{2, 4, 6, 8, 10, 12} : (Is3 ? std::vector<int>{0, 1, 3, 5, 7, 9, 11} : std::vector<int>{0, 1, 2, 3, 5, 7, 9, 11}));
+
+    // Define object of the structure containing the DglapObjects
+    const auto FCCObj = [=] (double const& Q, std::vector<double> const& Ch) -> StructureFunctionObjects
+    {
+      // Fill in structure function object
+      StructureFunctionObjects FObj;
+      FObj.nf   = actnf;
+      FObj.P    = PDFObj.at(actnf);
+      FObj.skip = skip;
+
+      // Set of vanishing coefficient functions
+      const std::vector<std::map<int, Operator>> Not(4, {{DISCCBasis::CNS, Zero}, {DISCCBasis::CS, Zero}, {DISCCBasis::CG, Zero}});
+
+      // Coefficient functions for the production of one single heavy
+      // quark for all heavy flavours. No NNNLO corrections available.
+      std::map<int, std::vector<std::map<int, Operator>>> Heavy;
+      std::vector<std::map<int, Operator>> LightQ = Light;
+      for (int h = actnf + 1; h <= 6; h++)
+        {
+          // Compute value of xi and check that it is within the
+          // allowed interpolation range.
+          const double xi = pow(Q / Masses[h-1], 2);
+          Heavy.insert({h, Not});
+          if (xi < ximin || xi > ximax)
+            continue;
+
+          // Rescaling factors
+          const double lam  = xi / ( 1 + xi );
+          const double eta1 = Cm2CC::Rescaling(Cm2CC::QNS, lam);
+          const double eta2 = Cm2CC::Rescaling(Cm2CC::Q2H, lam);
+          const double eta3 = Cm2CC::Rescaling(Cm2CC::Q3H, lam);
+
+          // Up-type (down-type) quarks have even (odd) index
+          const int sgn = (Is3 && h % 2 != 0 ? - 1 : 1);
+
+          // LO
+          Heavy.at(h)[0] = Combine((IsL ? 1 - lam : (Is3 ? lam : 1)) * Operator{Id, eta1}, Zero, Zero, sgn);
+
+          // NLO
+          Heavy.at(h)[1] = Combine(Operator{TabO1ns.Evaluate(xi), eta1}, Zero, (plus ? Operator{TabO1g.Evaluate(xi), eta1} : Zero), sgn);
+
+          // NNLO
+          Heavy.at(h)[2] = Combine(Operator{TabO2ns.Evaluate(xi), eta1} + Operator{TabO23h.Evaluate(xi), eta3},
+                                   (plus ? Operator{TabO2ps.Evaluate(xi), eta1} : Zero), (plus ? Operator{TabO2g.Evaluate(xi), eta1} : Zero), sgn);
+
+          // Massive corrections to the light components
+          const std::map<int, Operator> lc = Combine(Operator{TabO20h.Evaluate(xi), 1} + Operator{TabO22h.Evaluate(xi), eta2}, Zero, Zero, 1);
+          for (auto const& o : lc)
+            LightQ[2].at(o.first) += o.second;
+        }
+
+      // Structure function components. Those in which both quarks are
+      // massive are not available and are set to zero.
+      std::vector<std::map<int, Operator>> Tot(4);
+      std::map<int, std::vector<ConvolutionMap::rule>> TotRules;
+      for (int k = 1; k <= 9; k++)
+        {
+          // Convolution basis. Get rid of the rules relative to the
+          // distributions to be skipped.
+          const DISCCBasis Basis{k, Is3, Ch[k-1]};
+          std::map<int, std::vector<ConvolutionMap::rule>> Rules = Basis.GetRules();
+          for (int const& s : skip)
+            Rules.erase(s);
+          ConvolutionMap CMap{Basis.GetName()};
+          CMap.SetRules(Rules);
+          FObj.ConvBasis.insert({k, CMap});
+
+          // Select coefficient functions according to the indices of
+          // the up- and down-type quarks.
+          const int up = 2 * Basis.Vij.at(k).first;
+          const int dw = 2 * Basis.Vij.at(k).second - 1;
+          const std::vector<std::map<int, Operator>>& Cf = (std::max(up, dw) <= actnf ? LightQ : (std::min(up, dw) <= actnf ? Heavy.at(std::max(up, dw)) : Not));
+          FObj.C0.insert({k, Set<Operator>{CMap, Cf[0]}});
+          FObj.C1.insert({k, Set<Operator>{CMap, Cf[1]}});
+          FObj.C2.insert({k, Set<Operator>{CMap, Cf[2]}});
+          FObj.C3.insert({k, Set<Operator>{CMap, Cf[3]}});
+
+          // Total structure functions. Since the coefficient
+          // functions depend on the component, there is one operand
+          // per distribution.
+          for (auto const& r : Rules)
+            {
+              TotRules[r.first] = {{r.first, r.first, 1}};
+              for (int i = 0; i < 4; i++)
+                {
+                  const Operator c = r.second[0].coefficient * Cf[i].at(r.second[0].operand);
+                  const auto it = Tot[i].find(r.first);
+                  if (it == Tot[i].end())
+                    Tot[i].insert({r.first, c});
+                  else
+                    it->second += c;
+                }
+            }
+        }
+      ConvolutionMap TMap{"DISCCBasis_totmassive"};
+      TMap.SetRules(TotRules);
+      FObj.ConvBasis.insert({0, TMap});
+      FObj.C0.insert({0, Set<Operator>{TMap, Tot[0]}});
+      FObj.C1.insert({0, Set<Operator>{TMap, Tot[1]}});
+      FObj.C2.insert({0, Set<Operator>{TMap, Tot[2]}});
+      FObj.C3.insert({0, Set<Operator>{TMap, Tot[3]}});
+      return FObj;
+    };
+    t.stop();
+
+    return FCCObj;
+  }
+
+  //_____________________________________________________________________________
+  std::function<StructureFunctionObjects(double const&, std::vector<double> const&)> InitializeF2CCPlusObjectsMassive(Grid                const& g,
+                                                                                                                      std::vector<double> const& Masses,
+                                                                                                                      double              const& IntEps,
+                                                                                                                      int                 const& nxi,
+                                                                                                                      double              const& ximin,
+                                                                                                                      double              const& ximax,
+                                                                                                                      int                 const& intdeg,
+                                                                                                                      double              const& lambda)
+  {
+    return InitializeCCObjectsMassive("F2CCPlus", Cm2CC::F2, true, g, Masses, IntEps, nxi, ximin, ximax, intdeg, lambda);
+  }
+
+  //_____________________________________________________________________________
+  std::function<StructureFunctionObjects(double const&, std::vector<double> const&)> InitializeF2CCMinusObjectsMassive(Grid                const& g,
+                                                                                                                       std::vector<double> const& Masses,
+                                                                                                                       double              const& IntEps,
+                                                                                                                       int                 const& nxi,
+                                                                                                                       double              const& ximin,
+                                                                                                                       double              const& ximax,
+                                                                                                                       int                 const& intdeg,
+                                                                                                                       double              const& lambda)
+  {
+    return InitializeCCObjectsMassive("F2CCMinus", Cm2CC::F2, false, g, Masses, IntEps, nxi, ximin, ximax, intdeg, lambda);
+  }
+
+  //_____________________________________________________________________________
+  std::function<StructureFunctionObjects(double const&, std::vector<double> const&)> InitializeFLCCPlusObjectsMassive(Grid                const& g,
+                                                                                                                      std::vector<double> const& Masses,
+                                                                                                                      double              const& IntEps,
+                                                                                                                      int                 const& nxi,
+                                                                                                                      double              const& ximin,
+                                                                                                                      double              const& ximax,
+                                                                                                                      int                 const& intdeg,
+                                                                                                                      double              const& lambda)
+  {
+    return InitializeCCObjectsMassive("FLCCPlus", Cm2CC::FL, true, g, Masses, IntEps, nxi, ximin, ximax, intdeg, lambda);
+  }
+
+  //_____________________________________________________________________________
+  std::function<StructureFunctionObjects(double const&, std::vector<double> const&)> InitializeFLCCMinusObjectsMassive(Grid                const& g,
+                                                                                                                       std::vector<double> const& Masses,
+                                                                                                                       double              const& IntEps,
+                                                                                                                       int                 const& nxi,
+                                                                                                                       double              const& ximin,
+                                                                                                                       double              const& ximax,
+                                                                                                                       int                 const& intdeg,
+                                                                                                                       double              const& lambda)
+  {
+    return InitializeCCObjectsMassive("FLCCMinus", Cm2CC::FL, false, g, Masses, IntEps, nxi, ximin, ximax, intdeg, lambda);
+  }
+
+  //_____________________________________________________________________________
+  std::function<StructureFunctionObjects(double const&, std::vector<double> const&)> InitializeF3CCPlusObjectsMassive(Grid                const& g,
+                                                                                                                      std::vector<double> const& Masses,
+                                                                                                                      double              const& IntEps,
+                                                                                                                      int                 const& nxi,
+                                                                                                                      double              const& ximin,
+                                                                                                                      double              const& ximax,
+                                                                                                                      int                 const& intdeg,
+                                                                                                                      double              const& lambda)
+  {
+    return InitializeCCObjectsMassive("F3CCPlus", Cm2CC::F3, true, g, Masses, IntEps, nxi, ximin, ximax, intdeg, lambda);
+  }
+
+  //_____________________________________________________________________________
+  std::function<StructureFunctionObjects(double const&, std::vector<double> const&)> InitializeF3CCMinusObjectsMassive(Grid                const& g,
+                                                                                                                       std::vector<double> const& Masses,
+                                                                                                                       double              const& IntEps,
+                                                                                                                       int                 const& nxi,
+                                                                                                                       double              const& ximin,
+                                                                                                                       double              const& ximax,
+                                                                                                                       int                 const& intdeg,
+                                                                                                                       double              const& lambda)
+  {
+    return InitializeCCObjectsMassive("F3CCMinus", Cm2CC::F3, false, g, Masses, IntEps, nxi, ximin, ximax, intdeg, lambda);
+  }
+
+  //_____________________________________________________________________________
   std::function<StructureFunctionObjects(double const&, std::vector<double> const&)> InitializeF2NCObjectsMassive(Grid                const& g,
                                                                                                                   std::vector<double> const& Masses,
                                                                                                                   double              const& IntEps,
@@ -1244,7 +1551,6 @@ namespace apfel
     const Operator O22ps {g, C22ps{},       IntEps};
     const Operator O22g  {g, C22g{},        IntEps};
     const Operator O22nsp{g, C22nsp{actnf}, IntEps};
-    const Operator O22t = O22nsp + 6 * O22ps;
 
     // NNNLO massless
     const Operator O23ps {g, C23ps{actnf},  IntEps};
@@ -1410,7 +1716,7 @@ namespace apfel
       // here for coherence).
       std::map<int, Operator> C2NNLO;
       C2NNLO.insert({DISNCBasis::CNS, lNNLOns});
-      C2NNLO.insert({DISNCBasis::CS,  O22t});
+      C2NNLO.insert({DISNCBasis::CS,  lNNLOns + 6 * O22ps});
       C2NNLO.insert({DISNCBasis::CG,  O22g});
 
       std::map<int, Operator> C2NNNLO;
@@ -1521,7 +1827,6 @@ namespace apfel
     const Operator OL2ps {g, CL2ps{},       IntEps};
     const Operator OL2g  {g, CL2g{},        IntEps};
     const Operator OL2nsp{g, CL2nsp{actnf}, IntEps};
-    const Operator OL2t = OL2nsp + 6 * OL2ps;
 
     // NNNLO massless
     const Operator OL3ps {g, CL3ps{actnf},  IntEps};
@@ -1687,7 +1992,7 @@ namespace apfel
       // here for coherence).
       std::map<int, Operator> CLNNLO;
       CLNNLO.insert({DISNCBasis::CNS, lNNLOns});
-      CLNNLO.insert({DISNCBasis::CS,  OL2t});
+      CLNNLO.insert({DISNCBasis::CS,  lNNLOns + 6 * OL2ps});
       CLNNLO.insert({DISNCBasis::CG,  OL2g});
 
       std::map<int, Operator> CLNNNLO;
@@ -1796,7 +2101,6 @@ namespace apfel
     const Operator O22ps {g, C22ps{},       IntEps};
     const Operator O22g  {g, C22g{},        IntEps};
     const Operator O22nsp{g, C22nsp{actnf}, IntEps};
-    const Operator O22t = O22nsp + 6 * O22ps;
 
     // NNNLO massless
     const Operator O23ps {g, C23ps{actnf},  IntEps};
@@ -1947,8 +2251,7 @@ namespace apfel
 
           // Include the massive bit to the non-singlet coefficient
           // function needed for the light structure functions.
-          for (int i = 0; i <= actnf; i++)
-            lNNLOns += TabO22ns.Evaluate(xi);
+          lNNLOns += TabO22ns.Evaluate(xi);
 
           // Now insert NNNLO
           std::map<int, Operator> NNNLO;
@@ -1964,7 +2267,7 @@ namespace apfel
       // here for coherence).
       std::map<int, Operator> C2NNLO;
       C2NNLO.insert({DISNCBasis::CNS, lNNLOns});
-      C2NNLO.insert({DISNCBasis::CS,  O22t});
+      C2NNLO.insert({DISNCBasis::CS,  lNNLOns + 6 * O22ps});
       C2NNLO.insert({DISNCBasis::CG,  O22g});
 
       std::map<int, Operator> C2NNNLO;
@@ -2054,7 +2357,6 @@ namespace apfel
     const Operator OL2ps {g, CL2ps{},       IntEps};
     const Operator OL2g  {g, CL2g{},        IntEps};
     const Operator OL2nsp{g, CL2nsp{actnf}, IntEps};
-    const Operator OL2t = OL2nsp + 6 * OL2ps;
 
     // NNNLO massless
     const Operator OL3ps {g, CL3ps{actnf},  IntEps};
@@ -2185,8 +2487,7 @@ namespace apfel
 
           // Include the massive bit to the non-singlet coefficient
           // function needed for the light structure functions.
-          for (int i = 0; i <= actnf; i++)
-            lNNLOns += TabOL2ns.Evaluate(xi);
+          lNNLOns += TabOL2ns.Evaluate(xi);
 
           // Now insert NNNLO
           std::map<int, Operator> NNNLO;
@@ -2202,7 +2503,7 @@ namespace apfel
       // here for coherence).
       std::map<int, Operator> CLNNLO;
       CLNNLO.insert({DISNCBasis::CNS, lNNLOns});
-      CLNNLO.insert({DISNCBasis::CS,  OL2t});
+      CLNNLO.insert({DISNCBasis::CS,  lNNLOns + 6 * OL2ps});
       CLNNLO.insert({DISNCBasis::CG,  OL2g});
 
       std::map<int, Operator> CLNNNLO;
