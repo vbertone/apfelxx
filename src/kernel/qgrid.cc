@@ -78,12 +78,13 @@ namespace apfel
     // Check that all intervals have at least two points. If not,
     // adjust it. Check also whether there is any subgrid whose number
     // of points is smaller than the interpolation degree plus one.
-    // If so, adjust the interpolation degree.
+    // If so, adjust the interpolation degree, unless the subgrid has
+    // zero width (_QMin on a threshold).
     for (int isg = 0; isg < (int) _nQg.size() - 1; isg++)
       {
         if (_nQg[isg+1] - _nQg[isg] < 2)
           _nQg[isg+1] = _nQg[isg] + 2;
-        if (_nQg[isg+1] - _nQg[isg] < _InterDegree + 2)
+        if (fqTh[isg+1] > fqTh[isg] && _nQg[isg+1] - _nQg[isg] < _InterDegree + 2)
           _InterDegree = _nQg[isg+1] - _nQg[isg] - 1;
       }
 
@@ -105,6 +106,9 @@ namespace apfel
     // Now compute grid in Q
     for (auto const& lq : _fQg)
       _Qg.push_back(InvTabFunc(lq));
+
+    // Make sure that rounding does not leave _QMin outside the grid
+    _Qg.front() = _QMin;
 
     // Displace slightly the values below and above the thresholds
     for (int isg = 1; isg < (int) _nQg.size(); isg++)
@@ -351,12 +355,18 @@ namespace apfel
     int i = std::get<1>(bounds) + (node ? 0 : std::get<0>(bounds));
 
     // Move to the interval on the right, if there is one, or to that
-    // on the left otherwise.
+    // on the left otherwise. If there is none on the left either
+    // (_QMin on a threshold), move to the first one on the right.
     if (NoInterval(i))
       {
-        while (NoInterval(i))
-          i--;
-        return _Qg[i+1] * ( 1 - eps10 );
+        int l = i;
+        while (l >= 0 && NoInterval(l))
+          l--;
+        if (l >= 0)
+          return _Qg[l+1] * ( 1 - eps10 );
+        while (i < _nQ && NoInterval(i))
+          i++;
+        return _Qg[i] * ( 1 + eps10 );
       }
     return (node ? _Qg[i] * ( 1 + eps10 ) : Q);
   }

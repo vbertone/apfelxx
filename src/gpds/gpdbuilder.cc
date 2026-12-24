@@ -146,10 +146,7 @@ namespace apfel
       }
 
     // ===============================================================
-    // NLO splitting function operators. Only the non-singlet kernels
-    // are available. The NLO singlet entries (pure-singlet qq, qg,
-    // gq, gg) are set to zero, so that singlet and gluon evolve at LO
-    // only.
+    // NLO splitting function operators
     std::map<int, std::map<int, Operator>> OpMapNLO;
     for (int nf = nfi; nf <= nff; nf++)
       {
