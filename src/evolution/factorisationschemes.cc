@@ -433,6 +433,7 @@ namespace apfel
             MKNLO.insert({MatchingBasisQCD::M9,  MMSNLO.at(MatchingBasisQCD::M9)});
             MKNLO.insert({MatchingBasisQCD::M10, MMSNLO.at(MatchingBasisQCD::M10)});
             MKNLO.insert({MatchingBasisQCD::M11, MMSNLO.at(MatchingBasisQCD::M11)});
+            MKNLO.insert({MatchingBasisQCD::M12, MMSNLO.at(MatchingBasisQCD::M12)});
           }
 
         // Replace NLO matching conditions

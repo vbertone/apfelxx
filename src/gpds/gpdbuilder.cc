@@ -91,6 +91,7 @@ namespace apfel
     MatchLO.insert({MatchingBasisQCD::M9,  Zero});
     MatchLO.insert({MatchingBasisQCD::M10, Zero});
     MatchLO.insert({MatchingBasisQCD::M11, Zero});
+    MatchLO.insert({MatchingBasisQCD::M12, Zero});
 
     // ===============================================================
     // LO splitting function operators
@@ -142,6 +143,7 @@ namespace apfel
         OM.insert({MatchingBasisQCD::M9,  AS1HH});
         OM.insert({MatchingBasisQCD::M10, Zero});
         OM.insert({MatchingBasisQCD::M11, Zero});
+        OM.insert({MatchingBasisQCD::M12, Zero});
         MatchNLO.insert({nf, OM});
       }
 
@@ -265,6 +267,7 @@ namespace apfel
     MatchLO.insert({MatchingBasisQCD::M9,  Zero});
     MatchLO.insert({MatchingBasisQCD::M10, Zero});
     MatchLO.insert({MatchingBasisQCD::M11, Zero});
+    MatchLO.insert({MatchingBasisQCD::M12, Zero});
 
     // ===============================================================
     // LO splitting function operators
@@ -381,6 +384,7 @@ namespace apfel
     MatchLO.insert({MatchingBasisQCD::M9,  Zero});
     MatchLO.insert({MatchingBasisQCD::M10, Zero});
     MatchLO.insert({MatchingBasisQCD::M11, Zero});
+    MatchLO.insert({MatchingBasisQCD::M12, Zero});
 
     // ===============================================================
     // LO splitting function operators

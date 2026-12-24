@@ -558,12 +558,12 @@ namespace apfel
    * functions.
    * @param DglapObj: structure with the coefficients of the perturbative objects
    * @param PerturbativeOrder: the perturbative order of the evolution
-   * @param AlphasTh: the values of the strong coupling below and above threshold
+   * @param AlphasTh: the values of the strong coupling above threshold
    * @return A standard function returning a set of operators.
    */
   std::function<Set<Operator>(bool const&, int const&)> MatchingConditions(std::map<int, DglapObjects>              const& DglapObj,
                                                                            int                                      const& PerturbativeOrder,
-                                                                           std::map<int, std::pair<double, double>> const& AlphasTh);
+                                                                           std::map<int, double>                    const& AlphasTh);
 
   /**
    * @brief The BuildDglap function builds the actual dglap object

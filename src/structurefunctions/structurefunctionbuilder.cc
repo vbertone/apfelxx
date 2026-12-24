@@ -3740,16 +3740,16 @@ namespace apfel
       if (!obj.second.MatchingConditions.contains(-1) || obj.second.MatchingConditions.at(-1).GetMap().GetName().find("Physical") != std::string::npos)
         throw std::runtime_error(error("EnforceThresholdContinuity", "The evolution objects have to be unpolarised, space-like, and in the evolution basis."));
 
-    // Collect heavy-quark thresholds and coupling below and above them
+    // Collect heavy-quark thresholds and coupling above them
     const int nl = DglapObj.begin()->first;
     std::map<int, double> Thresholds;
-    std::map<int, std::pair<double, double>> AlphasTh;
+    std::map<int, double> AlphasTh;
     for (auto const& obj : DglapObj)
       if (obj.first > nl)
         {
           const double thr = obj.second.Threshold;
           Thresholds.insert({obj.first, thr});
-          AlphasTh.insert({obj.first, std::pair<double, double>{Alphas(thr * ( 1 - eps8 )), Alphas(thr * ( 1 + eps8 ))}});
+          AlphasTh.insert({obj.first, Alphas(thr * ( 1 + eps8 ))});
         }
 
     // Matching conditions used in the evolution
