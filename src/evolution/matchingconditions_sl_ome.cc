@@ -268,6 +268,42 @@ namespace apfel
   }
 
   //_________________________________________________________________________________
+  APS3Hq_L_ome::APS3Hq_L_ome(int const& nf):
+    Expression(),
+    _nf(nf),
+    _ome_r(ome::AQqPS_reg[3][1])
+  {
+  }
+  double APS3Hq_L_ome::Regular(double const& x) const
+  {
+    return - _ome_r(_nf, x);
+  }
+
+  //_________________________________________________________________________________
+  APS3Hq_L2_ome::APS3Hq_L2_ome(int const& nf):
+    Expression(),
+    _nf(nf),
+    _ome_r(ome::AQqPS_reg[3][2])
+  {
+  }
+  double APS3Hq_L2_ome::Regular(double const& x) const
+  {
+    return _ome_r(_nf, x);
+  }
+
+  //_________________________________________________________________________________
+  APS3Hq_L3_ome::APS3Hq_L3_ome(int const& nf):
+    Expression(),
+    _nf(nf),
+    _ome_r(ome::AQqPS_reg[3][3])
+  {
+  }
+  double APS3Hq_L3_ome::Regular(double const& x) const
+  {
+    return - _ome_r(_nf, x);
+  }
+
+  //_________________________________________________________________________________
   APS3Hqs_0_ome::APS3Hqs_0_ome(int const& nf):
     Expression(),
     _nf(nf),
@@ -280,6 +316,18 @@ namespace apfel
   }
 
   //_________________________________________________________________________________
+  APS3Hqs_L_ome::APS3Hqs_L_ome(int const& nf):
+    Expression(),
+    _nf(nf),
+    _ome_r(ome::AQqPSs_reg[3][1])
+  {
+  }
+  double APS3Hqs_L_ome::Regular(double const& x) const
+  {
+    return - _ome_r(_nf, x);
+  }
+
+  //_________________________________________________________________________________
   AS3Hg_0_ome::AS3Hg_0_ome(int const& nf):
     Expression(),
     _nf(nf),
@@ -289,6 +337,42 @@ namespace apfel
   double AS3Hg_0_ome::Regular(double const& x) const
   {
     return _ome_r(_nf, x);
+  }
+
+  //_________________________________________________________________________________
+  AS3Hg_L_ome::AS3Hg_L_ome(int const& nf):
+    Expression(),
+    _nf(nf),
+    _ome_r(ome::AQg_reg[3][1])
+  {
+  }
+  double AS3Hg_L_ome::Regular(double const& x) const
+  {
+    return - _ome_r(_nf, x);
+  }
+
+  //_________________________________________________________________________________
+  AS3Hg_L2_ome::AS3Hg_L2_ome(int const& nf):
+    Expression(),
+    _nf(nf),
+    _ome_r(ome::AQg_reg[3][2])
+  {
+  }
+  double AS3Hg_L2_ome::Regular(double const& x) const
+  {
+    return _ome_r(_nf, x);
+  }
+
+  //_________________________________________________________________________________
+  AS3Hg_L3_ome::AS3Hg_L3_ome(int const& nf):
+    Expression(),
+    _nf(nf),
+    _ome_r(ome::AQg_reg[3][3])
+  {
+  }
+  double AS3Hg_L3_ome::Regular(double const& x) const
+  {
+    return - _ome_r(_nf, x);
   }
 
   //_________________________________________________________________________________
@@ -314,6 +398,72 @@ namespace apfel
   }
 
   //_________________________________________________________________________________
+  ANS3qqH_L_ome::ANS3qqH_L_ome(int const& nf):
+    Expression(),
+    _nf(nf),
+    _ome_r(ome::AqqQNSEven_reg[3][1]),
+    _ome_s(ome::AqqQNSEven_plus[3][1]),
+    _ome_l(ome::AqqQNSEven_delta[3][1])
+  {
+  }
+  double ANS3qqH_L_ome::Regular(double const& x) const
+  {
+    return - _ome_r(_nf, x);
+  }
+  double ANS3qqH_L_ome::Singular(double const& x) const
+  {
+    return - _ome_s(_nf, x);
+  }
+  double ANS3qqH_L_ome::Local(double const& x) const
+  {
+    return _ome_s.eval_plus_int(_nf, x) - _ome_l(_nf);
+  }
+
+  //_________________________________________________________________________________
+  ANS3qqH_L2_ome::ANS3qqH_L2_ome(int const& nf):
+    Expression(),
+    _nf(nf),
+    _ome_r(ome::AqqQNSEven_reg[3][2]),
+    _ome_s(ome::AqqQNSEven_plus[3][2]),
+    _ome_l(ome::AqqQNSEven_delta[3][2])
+  {
+  }
+  double ANS3qqH_L2_ome::Regular(double const& x) const
+  {
+    return _ome_r(_nf, x);
+  }
+  double ANS3qqH_L2_ome::Singular(double const& x) const
+  {
+    return _ome_s(_nf, x);
+  }
+  double ANS3qqH_L2_ome::Local(double const& x) const
+  {
+    return - _ome_s.eval_plus_int(_nf, x) + _ome_l(_nf);
+  }
+
+  //_________________________________________________________________________________
+  ANS3qqH_L3_ome::ANS3qqH_L3_ome(int const& nf):
+    Expression(),
+    _nf(nf),
+    _ome_r(ome::AqqQNSEven_reg[3][3]),
+    _ome_s(ome::AqqQNSEven_plus[3][3]),
+    _ome_l(ome::AqqQNSEven_delta[3][3])
+  {
+  }
+  double ANS3qqH_L3_ome::Regular(double const& x) const
+  {
+    return - _ome_r(_nf, x);
+  }
+  double ANS3qqH_L3_ome::Singular(double const& x) const
+  {
+    return - _ome_s(_nf, x);
+  }
+  double ANS3qqH_L3_ome::Local(double const& x) const
+  {
+    return _ome_s.eval_plus_int(_nf, x) - _ome_l(_nf);
+  }
+
+  //_________________________________________________________________________________
   ANS3qqHm_0_ome::ANS3qqHm_0_ome(int const& nf):
     Expression(),
     _nf(nf),
@@ -336,6 +486,72 @@ namespace apfel
   }
 
   //_________________________________________________________________________________
+  ANS3qqHm_L_ome::ANS3qqHm_L_ome(int const& nf):
+    Expression(),
+    _nf(nf),
+    _ome_r(ome::AqqQNSOdd_reg[3][1]),
+    _ome_s(ome::AqqQNSOdd_plus[3][1]),
+    _ome_l(ome::AqqQNSOdd_delta[3][1])
+  {
+  }
+  double ANS3qqHm_L_ome::Regular(double const& x) const
+  {
+    return - _ome_r(_nf, x);
+  }
+  double ANS3qqHm_L_ome::Singular(double const& x) const
+  {
+    return - _ome_s(_nf, x);
+  }
+  double ANS3qqHm_L_ome::Local(double const& x) const
+  {
+    return _ome_s.eval_plus_int(_nf, x) - _ome_l(_nf);
+  }
+
+  //_________________________________________________________________________________
+  ANS3qqHm_L2_ome::ANS3qqHm_L2_ome(int const& nf):
+    Expression(),
+    _nf(nf),
+    _ome_r(ome::AqqQNSOdd_reg[3][2]),
+    _ome_s(ome::AqqQNSOdd_plus[3][2]),
+    _ome_l(ome::AqqQNSOdd_delta[3][2])
+  {
+  }
+  double ANS3qqHm_L2_ome::Regular(double const& x) const
+  {
+    return _ome_r(_nf, x);
+  }
+  double ANS3qqHm_L2_ome::Singular(double const& x) const
+  {
+    return _ome_s(_nf, x);
+  }
+  double ANS3qqHm_L2_ome::Local(double const& x) const
+  {
+    return - _ome_s.eval_plus_int(_nf, x) + _ome_l(_nf);
+  }
+
+  //_________________________________________________________________________________
+  ANS3qqHm_L3_ome::ANS3qqHm_L3_ome(int const& nf):
+    Expression(),
+    _nf(nf),
+    _ome_r(ome::AqqQNSOdd_reg[3][3]),
+    _ome_s(ome::AqqQNSOdd_plus[3][3]),
+    _ome_l(ome::AqqQNSOdd_delta[3][3])
+  {
+  }
+  double ANS3qqHm_L3_ome::Regular(double const& x) const
+  {
+    return - _ome_r(_nf, x);
+  }
+  double ANS3qqHm_L3_ome::Singular(double const& x) const
+  {
+    return - _ome_s(_nf, x);
+  }
+  double ANS3qqHm_L3_ome::Local(double const& x) const
+  {
+    return _ome_s.eval_plus_int(_nf, x) - _ome_l(_nf);
+  }
+
+  //_________________________________________________________________________________
   AS3gqH_0_ome::AS3gqH_0_ome(int const& nf):
     Expression(),
     _nf(nf),
@@ -345,6 +561,42 @@ namespace apfel
   double AS3gqH_0_ome::Regular(double const& x) const
   {
     return _ome_r(_nf, x);
+  }
+
+  //_________________________________________________________________________________
+  AS3gqH_L_ome::AS3gqH_L_ome(int const& nf):
+    Expression(),
+    _nf(nf),
+    _ome_r(ome::AgqQ_reg[3][1])
+  {
+  }
+  double AS3gqH_L_ome::Regular(double const& x) const
+  {
+    return - _ome_r(_nf, x);
+  }
+
+  //_________________________________________________________________________________
+  AS3gqH_L2_ome::AS3gqH_L2_ome(int const& nf):
+    Expression(),
+    _nf(nf),
+    _ome_r(ome::AgqQ_reg[3][2])
+  {
+  }
+  double AS3gqH_L2_ome::Regular(double const& x) const
+  {
+    return _ome_r(_nf, x);
+  }
+
+  //_________________________________________________________________________________
+  AS3gqH_L3_ome::AS3gqH_L3_ome(int const& nf):
+    Expression(),
+    _nf(nf),
+    _ome_r(ome::AgqQ_reg[3][3])
+  {
+  }
+  double AS3gqH_L3_ome::Regular(double const& x) const
+  {
+    return - _ome_r(_nf, x);
   }
 
   //_________________________________________________________________________________
@@ -370,6 +622,72 @@ namespace apfel
   }
 
   //_________________________________________________________________________________
+  AS3ggH_L_ome::AS3ggH_L_ome(int const& nf):
+    Expression(),
+    _nf(nf),
+    _ome_r(ome::AggQ_reg[3][1]),
+    _ome_s(ome::AggQ_plus[3][1]),
+    _ome_l(ome::AggQ_delta[3][1])
+  {
+  }
+  double AS3ggH_L_ome::Regular(double const& x) const
+  {
+    return - _ome_r(_nf, x);
+  }
+  double AS3ggH_L_ome::Singular(double const& x) const
+  {
+    return - _ome_s(_nf, x);
+  }
+  double AS3ggH_L_ome::Local(double const& x) const
+  {
+    return _ome_s.eval_plus_int(_nf, x) - _ome_l(_nf);
+  }
+
+  //_________________________________________________________________________________
+  AS3ggH_L2_ome::AS3ggH_L2_ome(int const& nf):
+    Expression(),
+    _nf(nf),
+    _ome_r(ome::AggQ_reg[3][2]),
+    _ome_s(ome::AggQ_plus[3][2]),
+    _ome_l(ome::AggQ_delta[3][2])
+  {
+  }
+  double AS3ggH_L2_ome::Regular(double const& x) const
+  {
+    return _ome_r(_nf, x);
+  }
+  double AS3ggH_L2_ome::Singular(double const& x) const
+  {
+    return _ome_s(_nf, x);
+  }
+  double AS3ggH_L2_ome::Local(double const& x) const
+  {
+    return - _ome_s.eval_plus_int(_nf, x) + _ome_l(_nf);
+  }
+
+  //_________________________________________________________________________________
+  AS3ggH_L3_ome::AS3ggH_L3_ome(int const& nf):
+    Expression(),
+    _nf(nf),
+    _ome_r(ome::AggQ_reg[3][3]),
+    _ome_s(ome::AggQ_plus[3][3]),
+    _ome_l(ome::AggQ_delta[3][3])
+  {
+  }
+  double AS3ggH_L3_ome::Regular(double const& x) const
+  {
+    return - _ome_r(_nf, x);
+  }
+  double AS3ggH_L3_ome::Singular(double const& x) const
+  {
+    return - _ome_s(_nf, x);
+  }
+  double AS3ggH_L3_ome::Local(double const& x) const
+  {
+    return _ome_s.eval_plus_int(_nf, x) - _ome_l(_nf);
+  }
+
+  //_________________________________________________________________________________
   AS3qgQ_0_ome::AS3qgQ_0_ome(int const& nf):
     Expression(),
     _nf(nf),
@@ -382,6 +700,42 @@ namespace apfel
   }
 
   //_________________________________________________________________________________
+  AS3qgQ_L_ome::AS3qgQ_L_ome(int const& nf):
+    Expression(),
+    _nf(nf),
+    _ome_r(ome::AqgQ_reg[3][1])
+  {
+  }
+  double AS3qgQ_L_ome::Regular(double const& x) const
+  {
+    return - _ome_r(_nf, x);
+  }
+
+  //_________________________________________________________________________________
+  AS3qgQ_L2_ome::AS3qgQ_L2_ome(int const& nf):
+    Expression(),
+    _nf(nf),
+    _ome_r(ome::AqgQ_reg[3][2])
+  {
+  }
+  double AS3qgQ_L2_ome::Regular(double const& x) const
+  {
+    return _ome_r(_nf, x);
+  }
+
+  //_________________________________________________________________________________
+  AS3qgQ_L3_ome::AS3qgQ_L3_ome(int const& nf):
+    Expression(),
+    _nf(nf),
+    _ome_r(ome::AqgQ_reg[3][3])
+  {
+  }
+  double AS3qgQ_L3_ome::Regular(double const& x) const
+  {
+    return - _ome_r(_nf, x);
+  }
+
+  //_________________________________________________________________________________
   APS3qqQ_0_ome::APS3qqQ_0_ome(int const& nf):
     Expression(),
     _nf(nf),
@@ -391,6 +745,42 @@ namespace apfel
   double APS3qqQ_0_ome::Regular(double const& x) const
   {
     return _ome_r(_nf, x);
+  }
+
+  //_________________________________________________________________________________
+  APS3qqQ_L_ome::APS3qqQ_L_ome(int const& nf):
+    Expression(),
+    _nf(nf),
+    _ome_r(ome::AqqQPS_reg[3][1])
+  {
+  }
+  double APS3qqQ_L_ome::Regular(double const& x) const
+  {
+    return - _ome_r(_nf, x);
+  }
+
+  //_________________________________________________________________________________
+  APS3qqQ_L2_ome::APS3qqQ_L2_ome(int const& nf):
+    Expression(),
+    _nf(nf),
+    _ome_r(ome::AqqQPS_reg[3][2])
+  {
+  }
+  double APS3qqQ_L2_ome::Regular(double const& x) const
+  {
+    return _ome_r(_nf, x);
+  }
+
+  //_________________________________________________________________________________
+  APS3qqQ_L3_ome::APS3qqQ_L3_ome(int const& nf):
+    Expression(),
+    _nf(nf),
+    _ome_r(ome::AqqQPS_reg[3][3])
+  {
+  }
+  double APS3qqQ_L3_ome::Regular(double const& x) const
+  {
+    return - _ome_r(_nf, x);
   }
 
   //_________________________________________________________________________________

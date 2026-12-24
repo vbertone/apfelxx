@@ -85,12 +85,15 @@ namespace apfel
     _grid(op.GetGrid()),
     _eps(0.),
     _gpd(false),
-    _extended(true)
+    _extended(op._extended)
   {
     // Interpolator object for the interpolating functions
     const LagrangeInterpolator li{_grid};
 
-    // Contruct extended operator
+    // Contruct rescaled operator. The rescaling preserves the shift
+    // symmetry because the nodes of the subgrids are uniformly
+    // distributed in ln(x). Therefore, only the first line is needed
+    // if the input operator is not extended.
     for (int ig = 0; ig < _grid.nGrids(); ig++)
       {
         // Get current subgrid and number of nodes
@@ -98,15 +101,16 @@ namespace apfel
         const int nx = sg.nx();
 
         // Define and operator matrices on the currect subgrid
-        matrix<double> sgMop{(size_t) nx, (size_t) nx};
+        const int nb = (_extended ? nx : 1);
+        matrix<double> sgMop{(size_t) nb, (size_t) nx};
 
         // Get vector of nodes on the current subgrid
         const std::vector<double>& xv = sg.GetGrid();
 
-        for (int beta = 0; beta < nx; beta++)
+        for (int beta = 0; beta < nb; beta++)
           {
             const double xe = xv[beta] / eta;
-            if (op._extended)
+            if (_extended)
               {
                 const std::vector<double> Dop = op.Evaluate(xe).GetDistributionSubGrid()[ig];
                 for (int alpha = 0; alpha < nx; alpha++)

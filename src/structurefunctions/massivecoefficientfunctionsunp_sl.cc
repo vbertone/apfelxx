@@ -1353,7 +1353,7 @@ namespace apfel
 
   //_________________________________________________________________________________
   Cm21ns::Cm21ns(double const& m1, double const& m2, double const& Q, double const& Splus, double const& Sminus):
-    Expression(2 * pow(Q, 2) / ( pow(Q, 2) + pow(m2, 2) - pow(m1, 2) + DeltaFun(pow(m1, 2), pow(m2, 2), - pow(Q, 2)))),
+    Expression(),
     _m1(m1),
     _m2(m2),
     _Splus(Splus),
@@ -1510,7 +1510,7 @@ namespace apfel
 
   //_________________________________________________________________________________
   CmL1ns::CmL1ns(double const& m1, double const& m2, double const& Q, double const& Splus, double const& Sminus):
-    Expression(2 * pow(Q, 2) / ( pow(Q, 2) + pow(m2, 2) - pow(m1, 2) + DeltaFun(pow(m1, 2), pow(m2, 2), - pow(Q, 2)))),
+    Expression(),
     _C1(Cm11ns{m1, m2, Q, Splus, Sminus}),
     _C2(Cm21ns{m1, m2, Q, Splus, Sminus}),
     _factL(2 * Splus / ( Splus + Sminus ))

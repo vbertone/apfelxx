@@ -394,7 +394,7 @@ namespace apfel
         const Operator AS1ggH  =          LogKth[nt] * AS1ggHL;
         const Operator AS1gH   = AS1gH0 + LogKth[nt] * AS1gHL;
         const Operator AS1HH   = AS1HH0 + LogKth[nt] * AS1HHL;
-        const Operator AS1Hg2  = AS1Hg  * AS1ggH + AS1gH * AS1HH;
+        const Operator AS1Hg2  = AS1Hg  * AS1ggH + AS1HH * AS1Hg;
         const Operator AS1ggH2 = AS1ggH * AS1ggH + AS1gH * AS1Hg;
         const Operator AS1gH2  = AS1ggH * AS1gH  + AS1gH * AS1HH;
         const Operator AS1HH2  = AS1Hg  * AS1gH  + AS1HH * AS1HH;
@@ -501,21 +501,25 @@ namespace apfel
             const Operator AS1HH   = AS1HH0 + lnk * AS1HHL;
             const Operator AS2Hg   = AS2Hg0  + lnk * AS2HgL  + lnk2 * AS2HgL2;
             const Operator AS2ggH  = AS2ggH0 + lnk * AS2ggHL + lnk2 * AS2ggHL2;
+            const Operator AS2gqH  = AS2gqH0 + lnk * AS2gqHL + lnk2 * AS2gqHL2;
+            const Operator APS2Hq  = APS2Hq0 + lnk * APS2HqL + lnk2 * APS2HqL2;
             const Operator AS2gH   = Zero;
             const Operator AS2HH   = Zero;
-            const Operator AS1Hg2  = AS1Hg  * AS1ggH + AS1gH * AS1HH;
+            const Operator AS1Hg2  = AS1Hg  * AS1ggH + AS1HH * AS1Hg;
             const Operator AS1ggH2 = AS1ggH * AS1ggH + AS1gH * AS1Hg;
             const Operator AS1gH2  = AS1ggH * AS1gH  + AS1gH * AS1HH;
             const Operator AS1HH2  = AS1Hg  * AS1gH  + AS1HH * AS1HH;
-            const Operator AS12Hg  = AS1Hg  * AS2ggH + AS1gH * AS2HH;
+            const Operator AS12Hg  = AS1Hg  * AS2ggH + AS1HH * AS2Hg;
             const Operator AS12ggH = AS1ggH * AS2ggH + AS1gH * AS2Hg;
             const Operator AS12gH  = AS1ggH * AS2gH  + AS1gH * AS2HH;
             const Operator AS12HH  = AS1Hg  * AS2gH  + AS1HH * AS2HH;
-            const Operator AS21Hg  = AS2Hg  * AS1ggH + AS2gH * AS1HH;
+            const Operator AS12gq  = AS1ggH * AS2gqH + AS1gH * APS2Hq;
+            const Operator AS12Hq  = AS1Hg  * AS2gqH + AS1HH * APS2Hq;
+            const Operator AS21Hg  = AS2Hg  * AS1ggH + AS2HH * AS1Hg;
             const Operator AS21ggH = AS2ggH * AS1ggH + AS2gH * AS1Hg;
             const Operator AS21gH  = AS2ggH * AS1gH  + AS2gH * AS1HH;
             const Operator AS21HH  = AS2Hg  * AS1gH  + AS2HH * AS1HH;
-            const Operator AS1Hg3  = AS1Hg  * AS1ggH2 + AS1gH * AS1HH2;
+            const Operator AS1Hg3  = AS1Hg  * AS1ggH2 + AS1HH * AS1Hg2;
             const Operator AS1ggH3 = AS1ggH * AS1ggH2 + AS1gH * AS1Hg2;
             const Operator AS1gH3  = AS1ggH * AS1gH2  + AS1gH * AS1HH2;
             const Operator AS1HH3  = AS1Hg  * AS1gH2  + AS1HH * AS1HH2;
@@ -525,7 +529,9 @@ namespace apfel
                 OM.insert({MatchingBasisQCDQED::Kgg, AS12ggH + AS21ggH - AS1ggH3});
                 OM.insert({MatchingBasisQCDQED::KgQ, AS12gH  + AS21gH  - AS1gH3});
                 OM.insert({MatchingBasisQCDQED::KQg, AS12Hg  + AS21Hg  - AS1Hg3});
-                OM.insert({MatchingBasisQCDQED::KXX, AS12HH  + AS21HH - AS1HH3});
+                OM.insert({MatchingBasisQCDQED::KXX, AS12HH  + AS21HH  - AS1HH3});
+                OM.insert({MatchingBasisQCDQED::Kgq, AS12gq});
+                OM.insert({MatchingBasisQCDQED::KQqp, AS12Hq});
               }
             // Insert Zero in the remaining slots
             for (int i = MatchingBasisQCDQED::ONE; i <= MatchingBasisQCDQED::KNSsqm; i++)
@@ -1015,7 +1021,7 @@ namespace apfel
         const Operator AS1ggH  =          LogKth[nt] * AS1ggHL;
         const Operator AS1gH   = AS1gH0 + LogKth[nt] * AS1gHL;
         const Operator AS1HH   = AS1HH0 + LogKth[nt] * AS1HHL;
-        const Operator AS1Hg2  = AS1Hg  * AS1ggH + AS1gH * AS1HH;
+        const Operator AS1Hg2  = AS1Hg  * AS1ggH + AS1HH * AS1Hg;
         const Operator AS1ggH2 = AS1ggH * AS1ggH + AS1gH * AS1Hg;
         const Operator AS1gH2  = AS1ggH * AS1gH  + AS1gH * AS1HH;
         const Operator AS1HH2  = AS1Hg  * AS1gH  + AS1HH * AS1HH;
@@ -1119,21 +1125,25 @@ namespace apfel
         const Operator AS1HH   = AS1HH0 + lnk * AS1HHL;
         const Operator AS2Hg   = AS2Hg0  + lnk * AS2HgL  + lnk2 * AS2HgL2;
         const Operator AS2ggH  = AS2ggH0 + lnk * AS2ggHL + lnk2 * AS2ggHL2;
+        const Operator AS2gqH  = AS2gqH0 + lnk * AS2gqHL + lnk2 * AS2gqHL2;
+        const Operator APS2Hq  = APS2Hq0 + lnk * APS2HqL + lnk2 * APS2HqL2;
         const Operator AS2gH   = Zero;
         const Operator AS2HH   = Zero;
-        const Operator AS1Hg2  = AS1Hg  * AS1ggH + AS1gH * AS1HH;
+        const Operator AS1Hg2  = AS1Hg  * AS1ggH + AS1HH * AS1Hg;
         const Operator AS1ggH2 = AS1ggH * AS1ggH + AS1gH * AS1Hg;
         const Operator AS1gH2  = AS1ggH * AS1gH  + AS1gH * AS1HH;
         const Operator AS1HH2  = AS1Hg  * AS1gH  + AS1HH * AS1HH;
-        const Operator AS12Hg  = AS1Hg  * AS2ggH + AS1gH * AS2HH;
+        const Operator AS12Hg  = AS1Hg  * AS2ggH + AS1HH * AS2Hg;
         const Operator AS12ggH = AS1ggH * AS2ggH + AS1gH * AS2Hg;
         const Operator AS12gH  = AS1ggH * AS2gH  + AS1gH * AS2HH;
         const Operator AS12HH  = AS1Hg  * AS2gH  + AS1HH * AS2HH;
-        const Operator AS21Hg  = AS2Hg  * AS1ggH + AS2gH * AS1HH;
+        const Operator AS12gq  = AS1ggH * AS2gqH + AS1gH * APS2Hq;
+        const Operator AS12Hq  = AS1Hg  * AS2gqH + AS1HH * APS2Hq;
+        const Operator AS21Hg  = AS2Hg  * AS1ggH + AS2HH * AS1Hg;
         const Operator AS21ggH = AS2ggH * AS1ggH + AS2gH * AS1Hg;
         const Operator AS21gH  = AS2ggH * AS1gH  + AS2gH * AS1HH;
         const Operator AS21HH  = AS2Hg  * AS1gH  + AS2HH * AS1HH;
-        const Operator AS1Hg3  = AS1Hg  * AS1ggH2 + AS1gH * AS1HH2;
+        const Operator AS1Hg3  = AS1Hg  * AS1ggH2 + AS1HH * AS1Hg2;
         const Operator AS1ggH3 = AS1ggH * AS1ggH2 + AS1gH * AS1Hg2;
         const Operator AS1gH3  = AS1ggH * AS1gH2  + AS1gH * AS1HH2;
         const Operator AS1HH3  = AS1Hg  * AS1gH2  + AS1HH * AS1HH2;
@@ -1143,7 +1153,9 @@ namespace apfel
             OM.insert({MatchingBasisQCDQED::Kgg, AS12ggH + AS21ggH - AS1ggH3});
             OM.insert({MatchingBasisQCDQED::KgQ, AS12gH  + AS21gH  - AS1gH3});
             OM.insert({MatchingBasisQCDQED::KQg, AS12Hg  + AS21Hg  - AS1Hg3});
-            OM.insert({MatchingBasisQCDQED::KXX, AS12HH  + AS21HH - AS1HH3});
+            OM.insert({MatchingBasisQCDQED::KXX, AS12HH  + AS21HH  - AS1HH3});
+            OM.insert({MatchingBasisQCDQED::Kgq, AS12gq});
+            OM.insert({MatchingBasisQCDQED::KQqp, AS12Hq});
           }
         // Insert Zero in the remaining slots
         for (int i = MatchingBasisQCDQED::ONE; i <= MatchingBasisQCDQED::KNSsqm; i++)
@@ -1512,7 +1524,7 @@ namespace apfel
         const Operator AS1ggH  =          LogKth[nt] * AS1ggHL;
         const Operator AS1gH   = AS1gH0 + LogKth[nt] * AS1gHL;
         const Operator AS1HH   = AS1HH0 + LogKth[nt] * AS1HHL;
-        const Operator AS1Hg2  = AS1Hg  * AS1ggH + AS1gH * AS1HH;
+        const Operator AS1Hg2  = AS1Hg  * AS1ggH + AS1HH * AS1Hg;
         const Operator AS1ggH2 = AS1ggH * AS1ggH + AS1gH * AS1Hg;
         const Operator AS1gH2  = AS1ggH * AS1gH  + AS1gH * AS1HH;
         const Operator AS1HH2  = AS1Hg  * AS1gH  + AS1HH * AS1HH;
@@ -1750,7 +1762,7 @@ namespace apfel
         return mc.at({0, 0})
         + (Up ? 1 : -1) * cp10 * mc.at({1, 0}) + (Up ? 1 : -1) * cp01 * mc.at({0, 1})
         + (Up ? 1 : -1) * cp20 * ( mc.at({2, 0}) - (Up ? 0 : 1) * mc.at({-2, 0}) )
-        + (Up ? 1 : -1) * cp30 * mc.at({3, 0});
+        + (Up ? 1 : -1) * cp30 * ( mc.at({3, 0}) - (Up ? 0 : 1) * mc.at({-3, 0}) );
       };
     else
       throw std::runtime_error(error("MatchingConditionsQCDQED","Perturbative order not allowed."));

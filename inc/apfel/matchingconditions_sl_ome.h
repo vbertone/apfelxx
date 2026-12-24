@@ -294,12 +294,68 @@ namespace apfel
   };
 
   /**
+   * @brief O(&alpha;<SUB>s</SUB><SUP>3</SUP>) term proportional to
+   * ln(&mu;<SUP>2</SUP>/m<SUP>2</SUP>).
+   */
+  class APS3Hq_L_ome: public Expression
+  {
+  public:
+    APS3Hq_L_ome(int const& nf);
+    double Regular(double const& x) const;
+  private:
+    int const _nf;
+    ome::ome_nf<double> const& _ome_r;
+  };
+
+  /**
+   * @brief O(&alpha;<SUB>s</SUB><SUP>3</SUP>) term proportional to
+   * ln<SUP>2</SUP>(&mu;<SUP>2</SUP>/m<SUP>2</SUP>).
+   */
+  class APS3Hq_L2_ome: public Expression
+  {
+  public:
+    APS3Hq_L2_ome(int const& nf);
+    double Regular(double const& x) const;
+  private:
+    int const _nf;
+    ome::ome_nf<double> const& _ome_r;
+  };
+
+  /**
+   * @brief O(&alpha;<SUB>s</SUB><SUP>3</SUP>) term proportional to
+   * ln<SUP>3</SUP>(&mu;<SUP>2</SUP>/m<SUP>2</SUP>).
+   */
+  class APS3Hq_L3_ome: public Expression
+  {
+  public:
+    APS3Hq_L3_ome(int const& nf);
+    double Regular(double const& x) const;
+  private:
+    int const _nf;
+    ome::ome_nf<double> const& _ome_r;
+  };
+
+  /**
    * @brief O(&alpha;<SUB>s</SUB><SUP>3</SUP>) constant term.
    */
   class APS3Hqs_0_ome: public Expression
   {
   public:
     APS3Hqs_0_ome(int const& nf);
+    double Regular(double const& x) const;
+  private:
+    int const _nf;
+    ome::ome_nf<double> const& _ome_r;
+  };
+
+  /**
+   * @brief O(&alpha;<SUB>s</SUB><SUP>3</SUP>) term proportional to
+   * ln(&mu;<SUP>2</SUP>/m<SUP>2</SUP>).
+   */
+  class APS3Hqs_L_ome: public Expression
+  {
+  public:
+    APS3Hqs_L_ome(int const& nf);
     double Regular(double const& x) const;
   private:
     int const _nf;
@@ -320,12 +376,108 @@ namespace apfel
   };
 
   /**
+   * @brief O(&alpha;<SUB>s</SUB><SUP>3</SUP>) term proportional to
+   * ln(&mu;<SUP>2</SUP>/m<SUP>2</SUP>).
+   */
+  class AS3Hg_L_ome: public Expression
+  {
+  public:
+    AS3Hg_L_ome(int const& nf);
+    double Regular(double const& x) const;
+  private:
+    int const _nf;
+    ome::ome_nf<double> const& _ome_r;
+  };
+
+  /**
+   * @brief O(&alpha;<SUB>s</SUB><SUP>3</SUP>) term proportional to
+   * ln<SUP>2</SUP>(&mu;<SUP>2</SUP>/m<SUP>2</SUP>).
+   */
+  class AS3Hg_L2_ome: public Expression
+  {
+  public:
+    AS3Hg_L2_ome(int const& nf);
+    double Regular(double const& x) const;
+  private:
+    int const _nf;
+    ome::ome_nf<double> const& _ome_r;
+  };
+
+  /**
+   * @brief O(&alpha;<SUB>s</SUB><SUP>3</SUP>) term proportional to
+   * ln<SUP>3</SUP>(&mu;<SUP>2</SUP>/m<SUP>2</SUP>).
+   */
+  class AS3Hg_L3_ome: public Expression
+  {
+  public:
+    AS3Hg_L3_ome(int const& nf);
+    double Regular(double const& x) const;
+  private:
+    int const _nf;
+    ome::ome_nf<double> const& _ome_r;
+  };
+
+  /**
    * @brief O(&alpha;<SUB>s</SUB><SUP>3</SUP>) constant term.
    */
   class ANS3qqH_0_ome: public Expression
   {
   public:
     ANS3qqH_0_ome(int const& nf);
+    double Regular(double const& x)  const;
+    double Singular(double const& x) const;
+    double Local(double const& x)    const;
+  private:
+    int const _nf;
+    ome::ome_nf<double>       const& _ome_r;
+    ome::ome_nf_plus<double>  const& _ome_s;
+    ome::ome_nf_const<double> const& _ome_l;
+  };
+
+  /**
+   * @brief O(&alpha;<SUB>s</SUB><SUP>3</SUP>) term proportional to
+   * ln(&mu;<SUP>2</SUP>/m<SUP>2</SUP>).
+   */
+  class ANS3qqH_L_ome: public Expression
+  {
+  public:
+    ANS3qqH_L_ome(int const& nf);
+    double Regular(double const& x)  const;
+    double Singular(double const& x) const;
+    double Local(double const& x)    const;
+  private:
+    int const _nf;
+    ome::ome_nf<double>       const& _ome_r;
+    ome::ome_nf_plus<double>  const& _ome_s;
+    ome::ome_nf_const<double> const& _ome_l;
+  };
+
+  /**
+   * @brief O(&alpha;<SUB>s</SUB><SUP>3</SUP>) term proportional to
+   * ln<SUP>2</SUP>(&mu;<SUP>2</SUP>/m<SUP>2</SUP>).
+   */
+  class ANS3qqH_L2_ome: public Expression
+  {
+  public:
+    ANS3qqH_L2_ome(int const& nf);
+    double Regular(double const& x)  const;
+    double Singular(double const& x) const;
+    double Local(double const& x)    const;
+  private:
+    int const _nf;
+    ome::ome_nf<double>       const& _ome_r;
+    ome::ome_nf_plus<double>  const& _ome_s;
+    ome::ome_nf_const<double> const& _ome_l;
+  };
+
+  /**
+   * @brief O(&alpha;<SUB>s</SUB><SUP>3</SUP>) term proportional to
+   * ln<SUP>3</SUP>(&mu;<SUP>2</SUP>/m<SUP>2</SUP>).
+   */
+  class ANS3qqH_L3_ome: public Expression
+  {
+  public:
+    ANS3qqH_L3_ome(int const& nf);
     double Regular(double const& x)  const;
     double Singular(double const& x) const;
     double Local(double const& x)    const;
@@ -354,12 +506,108 @@ namespace apfel
   };
 
   /**
+   * @brief O(&alpha;<SUB>s</SUB><SUP>3</SUP>) term proportional to
+   * ln(&mu;<SUP>2</SUP>/m<SUP>2</SUP>).
+   */
+  class ANS3qqHm_L_ome: public Expression
+  {
+  public:
+    ANS3qqHm_L_ome(int const& nf);
+    double Regular(double const& x)  const;
+    double Singular(double const& x) const;
+    double Local(double const& x)    const;
+  private:
+    int const _nf;
+    ome::ome_nf<double>       const& _ome_r;
+    ome::ome_nf_plus<double>  const& _ome_s;
+    ome::ome_nf_const<double> const& _ome_l;
+  };
+
+  /**
+   * @brief O(&alpha;<SUB>s</SUB><SUP>3</SUP>) term proportional to
+   * ln<SUP>2</SUP>(&mu;<SUP>2</SUP>/m<SUP>2</SUP>).
+   */
+  class ANS3qqHm_L2_ome: public Expression
+  {
+  public:
+    ANS3qqHm_L2_ome(int const& nf);
+    double Regular(double const& x)  const;
+    double Singular(double const& x) const;
+    double Local(double const& x)    const;
+  private:
+    int const _nf;
+    ome::ome_nf<double>       const& _ome_r;
+    ome::ome_nf_plus<double>  const& _ome_s;
+    ome::ome_nf_const<double> const& _ome_l;
+  };
+
+  /**
+   * @brief O(&alpha;<SUB>s</SUB><SUP>3</SUP>) term proportional to
+   * ln<SUP>3</SUP>(&mu;<SUP>2</SUP>/m<SUP>2</SUP>).
+   */
+  class ANS3qqHm_L3_ome: public Expression
+  {
+  public:
+    ANS3qqHm_L3_ome(int const& nf);
+    double Regular(double const& x)  const;
+    double Singular(double const& x) const;
+    double Local(double const& x)    const;
+  private:
+    int const _nf;
+    ome::ome_nf<double>       const& _ome_r;
+    ome::ome_nf_plus<double>  const& _ome_s;
+    ome::ome_nf_const<double> const& _ome_l;
+  };
+
+  /**
    * @brief O(&alpha;<SUB>s</SUB><SUP>3</SUP>) constant term.
    */
   class AS3gqH_0_ome: public Expression
   {
   public:
     AS3gqH_0_ome(int const& nf);
+    double Regular(double const& x) const;
+  private:
+    int const _nf;
+    ome::ome_nf<double> const& _ome_r;
+  };
+
+  /**
+   * @brief O(&alpha;<SUB>s</SUB><SUP>3</SUP>) term proportional to
+   * ln(&mu;<SUP>2</SUP>/m<SUP>2</SUP>).
+   */
+  class AS3gqH_L_ome: public Expression
+  {
+  public:
+    AS3gqH_L_ome(int const& nf);
+    double Regular(double const& x) const;
+  private:
+    int const _nf;
+    ome::ome_nf<double> const& _ome_r;
+  };
+
+  /**
+   * @brief O(&alpha;<SUB>s</SUB><SUP>3</SUP>) term proportional to
+   * ln<SUP>2</SUP>(&mu;<SUP>2</SUP>/m<SUP>2</SUP>).
+   */
+  class AS3gqH_L2_ome: public Expression
+  {
+  public:
+    AS3gqH_L2_ome(int const& nf);
+    double Regular(double const& x) const;
+  private:
+    int const _nf;
+    ome::ome_nf<double> const& _ome_r;
+  };
+
+  /**
+   * @brief O(&alpha;<SUB>s</SUB><SUP>3</SUP>) term proportional to
+   * ln<SUP>3</SUP>(&mu;<SUP>2</SUP>/m<SUP>2</SUP>).
+   */
+  class AS3gqH_L3_ome: public Expression
+  {
+  public:
+    AS3gqH_L3_ome(int const& nf);
     double Regular(double const& x) const;
   private:
     int const _nf;
@@ -384,6 +632,60 @@ namespace apfel
   };
 
   /**
+   * @brief O(&alpha;<SUB>s</SUB><SUP>3</SUP>) term proportional to
+   * ln(&mu;<SUP>2</SUP>/m<SUP>2</SUP>).
+   */
+  class AS3ggH_L_ome: public Expression
+  {
+  public:
+    AS3ggH_L_ome(int const& nf);
+    double Regular(double const& x)  const;
+    double Singular(double const& x) const;
+    double Local(double const& x)    const;
+  private:
+    int const _nf;
+    ome::ome_nf<double>       const& _ome_r;
+    ome::ome_nf_plus<double>  const& _ome_s;
+    ome::ome_nf_const<double> const& _ome_l;
+  };
+
+  /**
+   * @brief O(&alpha;<SUB>s</SUB><SUP>3</SUP>) term proportional to
+   * ln<SUP>2</SUP>(&mu;<SUP>2</SUP>/m<SUP>2</SUP>).
+   */
+  class AS3ggH_L2_ome: public Expression
+  {
+  public:
+    AS3ggH_L2_ome(int const& nf);
+    double Regular(double const& x)  const;
+    double Singular(double const& x) const;
+    double Local(double const& x)    const;
+  private:
+    int const _nf;
+    ome::ome_nf<double>       const& _ome_r;
+    ome::ome_nf_plus<double>  const& _ome_s;
+    ome::ome_nf_const<double> const& _ome_l;
+  };
+
+  /**
+   * @brief O(&alpha;<SUB>s</SUB><SUP>3</SUP>) term proportional to
+   * ln<SUP>3</SUP>(&mu;<SUP>2</SUP>/m<SUP>2</SUP>).
+   */
+  class AS3ggH_L3_ome: public Expression
+  {
+  public:
+    AS3ggH_L3_ome(int const& nf);
+    double Regular(double const& x)  const;
+    double Singular(double const& x) const;
+    double Local(double const& x)    const;
+  private:
+    int const _nf;
+    ome::ome_nf<double>       const& _ome_r;
+    ome::ome_nf_plus<double>  const& _ome_s;
+    ome::ome_nf_const<double> const& _ome_l;
+  };
+
+  /**
    * @brief O(&alpha;<SUB>s</SUB><SUP>3</SUP>) constant term.
    */
   class AS3qgQ_0_ome: public Expression
@@ -397,12 +699,96 @@ namespace apfel
   };
 
   /**
+   * @brief O(&alpha;<SUB>s</SUB><SUP>3</SUP>) term proportional to
+   * ln(&mu;<SUP>2</SUP>/m<SUP>2</SUP>).
+   */
+  class AS3qgQ_L_ome: public Expression
+  {
+  public:
+    AS3qgQ_L_ome(int const& nf);
+    double Regular(double const& x)  const;
+  private:
+    int const _nf;
+    ome::ome_nf<double> const& _ome_r;
+  };
+
+  /**
+   * @brief O(&alpha;<SUB>s</SUB><SUP>3</SUP>) term proportional to
+   * ln<SUP>2</SUP>(&mu;<SUP>2</SUP>/m<SUP>2</SUP>).
+   */
+  class AS3qgQ_L2_ome: public Expression
+  {
+  public:
+    AS3qgQ_L2_ome(int const& nf);
+    double Regular(double const& x)  const;
+  private:
+    int const _nf;
+    ome::ome_nf<double> const& _ome_r;
+  };
+
+  /**
+   * @brief O(&alpha;<SUB>s</SUB><SUP>3</SUP>) term proportional to
+   * ln<SUP>3</SUP>(&mu;<SUP>2</SUP>/m<SUP>2</SUP>).
+   */
+  class AS3qgQ_L3_ome: public Expression
+  {
+  public:
+    AS3qgQ_L3_ome(int const& nf);
+    double Regular(double const& x)  const;
+  private:
+    int const _nf;
+    ome::ome_nf<double> const& _ome_r;
+  };
+
+  /**
    * @brief O(&alpha;<SUB>s</SUB><SUP>3</SUP>) constant term.
    */
   class APS3qqQ_0_ome: public Expression
   {
   public:
     APS3qqQ_0_ome(int const& nf);
+    double Regular(double const& x)  const;
+  private:
+    int const _nf;
+    ome::ome_nf<double> const& _ome_r;
+  };
+
+  /**
+   * @brief O(&alpha;<SUB>s</SUB><SUP>3</SUP>) term proportional to
+   * ln(&mu;<SUP>2</SUP>/m<SUP>2</SUP>).
+   */
+  class APS3qqQ_L_ome: public Expression
+  {
+  public:
+    APS3qqQ_L_ome(int const& nf);
+    double Regular(double const& x)  const;
+  private:
+    int const _nf;
+    ome::ome_nf<double> const& _ome_r;
+  };
+
+  /**
+   * @brief O(&alpha;<SUB>s</SUB><SUP>3</SUP>) term proportional to
+   * ln<SUP>2</SUP>(&mu;<SUP>2</SUP>/m<SUP>2</SUP>).
+   */
+  class APS3qqQ_L2_ome: public Expression
+  {
+  public:
+    APS3qqQ_L2_ome(int const& nf);
+    double Regular(double const& x)  const;
+  private:
+    int const _nf;
+    ome::ome_nf<double> const& _ome_r;
+  };
+
+  /**
+   * @brief O(&alpha;<SUB>s</SUB><SUP>3</SUP>) term proportional to
+   * ln<SUP>3</SUP>(&mu;<SUP>2</SUP>/m<SUP>2</SUP>).
+   */
+  class APS3qqQ_L3_ome: public Expression
+  {
+  public:
+    APS3qqQ_L3_ome(int const& nf);
     double Regular(double const& x)  const;
   private:
     int const _nf;

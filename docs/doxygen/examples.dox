@@ -9,6 +9,7 @@
  \example dglap_test_phys.cc
  \example dglap_test_streamlined.cc
  \example dglap_test_streamlined_n3lo.cc
+ \example dglap_test_thresholds.cc
  \example dglapqcdqed_test.cc
  \example distribution_test.cc
  \example doubledistribution_test.cc
@@ -35,6 +36,7 @@
  \example sidisbuilder_test.cc
  \example sidispol_test.cc
  \example structurefunction_cc_test.cc
+ \example structurefunction_fonll_test.cc
  \example structurefunction_massive_test.cc
  \example structurefunction_nc_pol_test.cc
  \example structurefunction_nc_test.cc

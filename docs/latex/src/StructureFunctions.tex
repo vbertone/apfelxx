@@ -210,12 +210,13 @@ effects are negligible.
 \subsection{Charged Current Coefficient Functions}
 
 We can now consider the charged-current sector in which massive
-coefficient functions are know up to
-$\mathcal{O}(\alpha_s^2)$. However, the $\mathcal{O}(\alpha_s^2)$
-corrections, recently computed in Ref.~\cite{Gao:2017kkx}, are not
-publicly available. Therefore a computation of charged-current
-structure functions at NNLO in {\tt APFEL++} is currently
-impossible.
+coefficient functions are known up to $\mathcal{O}(\alpha_s^2)$. The
+$\mathcal{O}(\alpha_s^2)$ corrections have been computed in
+Refs.~\cite{Gao:2017kkx,Caola:2026kvl}. {\tt APFEL++} implements the
+results of Ref.~\cite{Caola:2026kvl}, which are not reported here
+because too lengthy. The components in which both quarks coupling to
+the $W$ are massive, as well as the corrections to the production of a
+heavy quark due to a second heavy flavour, are not included.
 
 The structure functions associated to the heavy quark $H$ in the
 approximation of diagonal CKM matrix\footnote{This approximation will
@@ -659,14 +660,19 @@ all structure functions reduce to the usual formulas.
 In this section, we address the implementation of structure functions
 in the FONLL general-mass variable-flavour-number scheme using the
 grid technology available in {\tt APFEL++}. The recipe for the FONLL
-is scheme reads as follows:
+scheme reads as follows:
 \begin{equation}
   F^{\rm FONLL}(x,Q) =  F^{\rm M}(x,Q)+f(Q)\left[F^{\rm ZM}(x,Q)- F^{\rm M0}(x,Q)\right]\,.
 \end{equation}
-where $F^{\rm M}$, $F^{\rm ZM}$, and $F^{\rm M0}$ are the massless
-structure functions, massive structure function, and the massive-zero
+where $F^{\rm M}$, $F^{\rm ZM}$, and $F^{\rm M0}$ are the massive
+structure function, the massless structure function, and the massive-zero
 limit of the massive structure function, respectively. The function
-$f$ is the so-called damping function. Let us now consider a situation
+$f$ is the so-called damping function, whose purpose is to reduce
+$F^{\rm FONLL}$ to $F^{\rm M}$ in the vicinity of the heavy-quark
+thresholds. As we will show below, when heavy-quark-initiated
+contributions are included in all of the structure functions, $F^{\rm
+  ZM}$ and $F^{\rm M0}$ cancel each other so that $f$ becomes
+unnecessary. Let us now consider a situation
 in which there are $n_l$ light quark flavours, \textit{i.e.} with
 $m_l=0$, and the remaining flavours being heavy, in the sense with a
 mass $m_h\gg\Lambda_{\rm QCD}$. The factorisation of these structure
@@ -767,7 +773,7 @@ and:
   \overline{A}_{ij}^{(2)}=-A_{ij}^{(2)}+A_{ia}^{(1)}\otimes
   A_{aj}^{(1)}\,,\\
 \\
-  \overline{A}_{ij}^{(2)}=-A_{ij}^{(3)}+A_{ia}^{(2)}\otimes A_{aj}^{(1)}+A_{ia}^{(1)}\otimes A_{aj}^{(2)}-A_{ia}^{(1)}\otimes A_{ab}^{(1)}\otimes A_{bj}^{(1)}\,,
+  \overline{A}_{ij}^{(3)}=-A_{ij}^{(3)}+A_{ia}^{(2)}\otimes A_{aj}^{(1)}+A_{ia}^{(1)}\otimes A_{aj}^{(2)}-A_{ia}^{(1)}\otimes A_{ab}^{(1)}\otimes A_{bj}^{(1)}\,,
 \end{array}
 \end{equation}
 so that:
@@ -796,14 +802,14 @@ and:
   \begin{array}{rcl}
     \displaystyle f_j^{(n_l)}&=&\displaystyle\prod_{c=n_l+1}^{n_f}\Bigg[\delta_{ji}\delta(1-w)+a_s^{(n_f)}\widetilde{A}_{c,ji}^{(1)}+\left[a_s^{(n_f)}\right]^2\widetilde{A}_{c,ji}^{(2)}+\left[a_s^{(n_f)}\right]^3\widetilde{A}_{c,ji}^{(3)}\Bigg]\otimes f_i^{(n_f)}\,.\\
 \\
-&=&\displaystyle\left[\delta_{ji}\delta(1-w)+a_s^{(n_f)}\mathcal{A}_{n_l,ji}^{(1)}+\left[a_s^{(n_f)}\right]^2\mathcal{A}_{n_l,ji}^{(2)}+\left[a_s^{(n_f)}\right]^3\mathcal{A}_{n_l,ji}^{(3)}\right]\,,
+&=&\displaystyle\left[\delta_{ji}\delta(1-w)+a_s^{(n_f)}\mathcal{A}_{n_l,ji}^{(1)}+\left[a_s^{(n_f)}\right]^2\mathcal{A}_{n_l,ji}^{(2)}+\left[a_s^{(n_f)}\right]^3\mathcal{A}_{n_l,ji}^{(3)}\right]\otimes f_i^{(n_f)}\,,
   \end{array}
 \label{eq:MatchingPDFsnlnf}
 \end{equation}
 where we also defined:
 \begin{equation}
 \begin{array}{l}
-\displaystyle\widetilde{A}_{c,ji}^{(1)}=\overline{A}_{ji}^{(k)}\left(w,\frac{m_c}{Q}\right)\,,\\
+\displaystyle\widetilde{A}_{c,ji}^{(1)}=\overline{A}_{ji}^{(1)}\left(w,\frac{m_c}{Q}\right)\,,\\
 \\
 \displaystyle\widetilde{A}_{c,ji}^{(2)}=\overline{A}_{ji}^{(2)}\left(w,\frac{m_c}{Q}\right)+\mathcal{M}_c^{(1)}\overline{A}_{ji}^{(1)}\left(w,\frac{m_c}{Q}\right)\,,\\
 \\
@@ -843,6 +849,53 @@ where, in order to simplify the notation, we omitted the superscripts
 M and M0 in the coefficient functions $C$ and $B$. As usual, a sum
 over repeated indices is implied and runs over all flavours (including
 the gluon).
+
+\subsection{Cancellation between ZM and M0}
+
+In the massless limit, the coefficient functions $C_j^{\rm M0}$ only
+depend on the heavy-quark masses through logarithms of $m_h/Q$. By
+virtue of factorisation, these logarithms are fully reabsorbed by the
+matching conditions in Eq.~(\ref{eq:matchingconditions}). As a
+consequence, for all of the active flavours one has:
+\begin{equation}
+  B_j^{{\rm M0},(k)} = C_j^{{\rm ZM},(k)}\,,
+\label{eq:BM0equalsCZM}
+\end{equation}
+order by order in $a_s$. Therefore, $F^{\rm ZM}-F^{\rm M0}$ vanishes
+and the FONLL structure functions reduce to:
+\begin{equation}
+  F^{\rm FONLL}(x,Q)=F^{\rm M}(x,Q)=x\sum_{k=0}^3\left[a_s^{(n_f)}\right]^kB_j^{{\rm M},(k)}\otimes f_j^{(n_f)}\,.
+\label{eq:FONLLisM}
+\end{equation}
+The damping function has nothing to act on and will not be considered
+any further. We stress that $F^{\rm FONLL}$ does not coincide with the
+structure function computed with $n_l$ active flavours. Indeed, the
+PDFs $f_j^{(n_f)}$ obey the DGLAP equations with $n_f$ active flavours
+and thus resum the logarithms of $m_h/Q$ to all orders, while the
+coefficient functions $B_j^{\rm M}$ only subtract their fixed-order
+expansion. The difference is beyond the nominal accuracy and ensures
+that $F^{\rm FONLL}$ tends to $F^{\rm ZM}$ for $Q\gg m_h$.
+
+This difference may still be numerically sizeable for $Q\simeq m_h$,
+particularly for $F_L$ that is small in this region. If necessary, it
+can be reduced by activating the heavy quark $h$ at a scale $\mu_h$
+larger than $m_h$, which is possible because the matching conditions
+in Eq.~(\ref{eq:matchingconditions}) can be applied at any scale. In
+this way, $F^{\rm FONLL}$ is by construction equal to the massive
+structure function with $h$ not active for $Q<\mu_h$, while no
+evolution takes place between $m_h$ and $\mu_h$ in the scheme in which
+$h$ is active. This only moves the threshold at which $n_f(Q)$ changes
+from $m_h$ to $\mu_h$ and leaves all of the coefficient functions
+below unchanged.
+
+Not all of the mass corrections to the coefficient functions $B$ are
+known. We set to zero those that are not, namely: the dependence on
+the mass of the initiating heavy quark beyond $\mathcal{O}(\alpha_s)$,
+and, at $\mathcal{O}(\alpha_s^3)$, the simultaneous dependence on two
+masses. Since this is done at the level of the coefficient functions
+$B$, and not $C$, Eq.~(\ref{eq:BM0equalsCZM}) ensures that no
+logarithm of the neglected masses is left uncancelled and that $F^{\rm
+  FONLL}$ tends to $F^{\rm ZM}$ for $Q\gg m_h$.
 
 \subsection{Neutral-current case}
 
@@ -889,7 +942,8 @@ C_{i,\rm PS}^{{\rm ZM},(k)} = \theta(Q-m_i)C_{\rm PS}^{{\rm ZM},(k)}\,,\quad C_{
 \end{equation}
 where $m_i$ is the mass of the $i$-th quark flavour, with $m_i=0$ for
 $i\leq n_l$ and $m_i\neq 0$ for $i>n_l$. Moreover, one has that
-$C_{+}^{{\rm ZM},(0)}=\delta(1-y)$, while
+$C_{+}^{{\rm ZM},(0)}=\delta(1-y)$ for $F_2$ and $C_{+}^{{\rm
+    ZM},(0)}=0$ for $F_L$, while
 $C_{g}^{{\rm ZM},(0)}=C_{\rm PS}^{{\rm ZM},(0)}=C_{\rm PS}^{{\rm
     ZM},(1)}=0$. All other coefficient functions are different from
 zero. Importantly, starting from NNLO, the coefficient functions
@@ -927,24 +981,24 @@ to know the $C$ coefficient functions. It is easy to find that:
       C_{lj,\rm PS}^{{\rm M/M0},(2)} = \left\{
       \begin{array}{ll}
         C_{\rm PS}^{{\rm ZM},(2)}&\quad j\leq n_l\,,\\
-        0 \mbox{ (unknown)}& \quad j> n_l\,,
+        \mbox{unknown}& \quad j> n_l\,,
         \end{array}
       \right.
     \end{array}
   \end{array}
 \end{equation}
-where $C_{lj,\rm PS}^{{\rm M/M0},(2)}$ for $j>n_l$ is set to zero
-because currently unknown, and:
+and:
 \begin{equation}
   \begin{array}{l}
     C_{l,+}^{{\rm M/M0},(0)} = \delta(1-y)\,,\\
     \\
     C_{l,+}^{{\rm M/M0},(1)} = C_{+}^{{\rm ZM},(1)}\,,\\
     \\
-    \displaystyle C_{l,+}^{{\rm M/M0},(2)} = C_{+}^{{\rm ZM},(2)}(n_l)+\sum_{h}C_{\rm gl.rad.}^{{\rm M/M0},(2)}(m_h)\,,
+    \displaystyle C_{l,+}^{{\rm M/M0},(2)} = C_{+}^{{\rm ZM},(2)}(n_l)+\sum_{h=n_l+1}^{6}C_{\rm gl.rad.}^{{\rm M/M0},(2)}(m_h)\,,
   \end{array}
 \end{equation}
-where, in defining $C_{l,+}^{{\rm M/M0},(2)}$, we made clear that
+where $\delta(1-y)$ is to be replaced with zero for $F_L$, and the sum
+over $h$ stops at $n_f$ in the case of M0. In defining $C_{l,+}^{{\rm M/M0},(2)}$, we made clear that
 $C_{+}^{{\rm ZM},(2)}$ is to be computed with $n_l$ active flavours,
 and not $n_f$ as when computing the ZM structure functions. Therefore,
 the only new ingredient w.r.t. the ZM scheme is the function
@@ -970,16 +1024,15 @@ $A_{gg}^{(1)}=-M^{(1)}\delta(1-y)$. For the pure singlet, we find:
 \\
     \displaystyle B_{lj,\rm PS}^{{\rm M/M0},(1)}&=&\displaystyle 0\,,\\
 \\
-    \displaystyle B_{lj,\rm PS}^{{\rm M/M0},(2)}&=&\displaystyle\theta(j\leq n_l)C_{\rm PS}^{{\rm ZM},(2)}+\theta(j\leq n_f)C_{g}^{{\rm ZM},(1)}\otimes\mathcal{A}_{n_l,gj}^{(1)}+\delta_{jl}\mathcal{A}_{n_l,ll}^{(2)}\,,
+    \displaystyle B_{lj,\rm PS}^{{\rm M/M0},(2)}&=&\displaystyle\theta(j\leq n_f)C_{\rm PS}^{{\rm ZM},(2)}\,.
   \end{array}
 \end{equation}
-where we have used the facts that $C_{l,h}^{{\rm M/M0},(1)}=0$, and
-$\mathcal{A}_{n_l,lj}^{(2)}=0$ for $j\neq l$. We note that
-$B_{lj,\rm PS}^{{\rm M/M0},(2)}$ is the same for M and M0
-schemes. Therefore, in view of the combination $F^{\rm M}-F^{\rm M0}$
-necessary to implement the FONLL scheme (and neglecting the presence
-of the damping function $f$), one can set
-$B_{lj,\rm PS}^{{\rm M/M0},(2)}=0$ straightaway. Finally, the
+For $j\leq n_l$, we have used the facts that
+$C_{l,h}^{{\rm M/M0},(1)}=0$, $\mathcal{A}_{n_l,gj}^{(1)}=0$, and
+$\mathcal{A}_{n_l,lj}^{(2)}=0$ for $j\neq l$, while
+$\mathcal{A}_{n_l,ll}^{(2)}$ is included in the non-singlet
+coefficient function below. For $j>n_l$, we have instead
+neglected the mass of the initiating quark $j$. Finally, the
 non-singlet coefficient functions is:
 \begin{equation}
   \begin{array}{rcl}
@@ -987,14 +1040,14 @@ non-singlet coefficient functions is:
 \\
     \displaystyle B_{l,+}^{{\rm M/M0},(1)}&=&\displaystyle C_{+}^{{\rm ZM},(1)}\,,\\
 \\
-    \displaystyle B_{l,+}^{{\rm M/M0},(2)}&=&\displaystyle C_{+}^{{\rm ZM},(2)}(n_l)+\sum_{h}C_{\rm gl.rad.}^{{\rm M/M0},(2)}(m_h)+\mathcal{M}_{n_l}^{(1)}C_{+}^{{\rm ZM}(1)}+\mathcal{A}_{n_l,ll}^{(2)}\,.
+    \displaystyle B_{l,+}^{{\rm M/M0},(2)}&=&\displaystyle C_{+}^{{\rm ZM},(2)}(n_l)+\sum_{h=n_l+1}^{6}C_{\rm gl.rad.}^{{\rm M/M0},(2)}(m_h)+\mathcal{M}_{n_l}^{(1)}C_{+}^{{\rm ZM}(1)}+C_{+}^{{\rm ZM}(0)}\otimes\mathcal{A}_{n_l,ll}^{(2)}\,.
   \end{array}
 \end{equation}
 We can finally put all pieces together and construct the FONLL light
 structure function as up to N$^3$LO, where the N$^3$LO corrections
 come only from the ZM scheme, as:
 \begin{equation}
-F_l^{\rm FONLL}=x\sum_{k=0}^3\left[a_s^{(n_f)}\right]^k\left[B_{l,g}^{{\rm FONLL},(k)}\otimes f_g^{(n_f)}+\sum_{j=1\atop j\neq i}^6 B_{lj,\rm PS}^{{\rm FONLL},(k)}\otimes  f_j^{+(n_f)}+\left(B_{ll,\rm PS}^{{\rm FONLL},(k)}+B_{l,+}^{{\rm FONLL},(k)}\right)\otimes f_l^{+(n_f)}\right]\,,
+F_l^{\rm FONLL}=x\sum_{k=0}^3\left[a_s^{(n_f)}\right]^k\left[B_{l,g}^{{\rm FONLL},(k)}\otimes f_g^{(n_f)}+\sum_{j=1\atop j\neq l}^6 B_{lj,\rm PS}^{{\rm FONLL},(k)}\otimes  f_j^{+(n_f)}+\left(B_{ll,\rm PS}^{{\rm FONLL},(k)}+B_{l,+}^{{\rm FONLL},(k)}\right)\otimes f_l^{+(n_f)}\right]\,,
 \end{equation}
 where:
 \begin{equation}
@@ -1005,12 +1058,23 @@ where:
     \\
     B_{l,+}^{{\rm FONLL},(k)}=C_{+}^{{\rm ZM},(k)}\,,\quad k\neq 2\\
     \\
-    \displaystyle B_{l,+}^{{\rm FONLL},(2)}=\sum_{h}C_{\rm gl.rad.}^{{\rm M},(2)}(m_h)+f(Q)\left[C_{+}^{{\rm ZM},(2)}-\sum_{h}C_{\rm gl.rad.}^{{\rm M0},(2)}(m_h)\right]\,.
+    \displaystyle B_{l,+}^{{\rm FONLL},(2)}=B_{l,+}^{{\rm M},(2)}\,.
   \end{array}
+\label{eq:FONLLCFsLight}
 \end{equation}
+Using Eq.~(\ref{eq:BM0equalsCZM}), $B_{l,+}^{{\rm FONLL},(2)}$ can
+equivalently be written as:
+\begin{equation}
+  B_{l,+}^{{\rm FONLL},(2)}=C_{+}^{{\rm ZM},(2)}+\sum_{h=n_l+1}^{n_f}\left[C_{\rm gl.rad.}^{{\rm M},(2)}(m_h)-C_{\rm gl.rad.}^{{\rm M0},(2)}(m_h)\right]+\sum_{h=n_f+1}^{6}C_{\rm gl.rad.}^{{\rm M},(2)}(m_h)\,,
+\label{eq:BLightNS}
+\end{equation}
+where $C_{+}^{{\rm ZM},(2)}$ is computed with $n_f$ active flavours.
 In convoluting $B_{l,+}^{{\rm FONLL},(2)}$ with the PDFs, care must be
-taken because the M component is to be convoluted between $\chi$ and
-1, while the rest between $x$ and 1.  This concludes the treatment of
+taken because the real part of $C_{\rm gl.rad.}^{{\rm M},(2)}$, in
+which a pair of heavy quarks is produced, is to be convoluted between
+$\chi$ and 1, while the rest, including the virtual part of $C_{\rm
+  gl.rad.}^{{\rm M},(2)}$ proportional to $\delta(1-y)$, between $x$
+and 1.  This concludes the treatment of
 the massive light structure functions $F_l$. Let us now move to the
 heavy structure functions $F_h$. Also in this case, in order to
 reconstruct the $B$ coefficient functions, we need to know the $C$
@@ -1034,15 +1098,15 @@ ones. They are:
 \\
       C_{hj,\rm PS}^{{\rm M/M0},(2)} = \left\{
       \begin{array}{ll}
-        C_{hh,\rm PS}^{{\rm M/M0},(2)}&\quad j=h\,,\\
-        0 \mbox{ (unknown)}& \quad \mbox{otherwise}\,,
+        C_{h,\rm PS}^{{\rm M/M0},(2)}&\quad j\leq n_l\,,\\
+        \mbox{unknown}& \quad j> n_l\,,
         \end{array}
       \right. \\
 \\
       C_{hj,\rm PS}^{{\rm M/M0},(3)} = \left\{
       \begin{array}{ll}
-        C_{hh,\rm PS}^{{\rm M/M0},(3)}&\quad j=h\,,\\
-        0 \mbox{ (unknown)}& \quad \mbox{otherwise}\,,
+        C_{h,\rm PS}^{{\rm M/M0},(3)}&\quad j\leq n_l\,,\\
+        \mbox{unknown}& \quad j> n_l\,,
         \end{array}
       \right.
     \end{array}
@@ -1051,47 +1115,152 @@ ones. They are:
 where we used $\neq 0$ to indicate that that function is known, and:
 \begin{equation}
   \begin{array}{l}
-    C_{h,+}^{{\rm M/M0},(0)} = \delta(1-y)\,,\\
+    C_{h,+}^{{\rm M},(0)} = \kappa_h\delta(1-y)\,,\quad C_{h,+}^{{\rm M0},(0)} = C_{+}^{{\rm ZM},(0)}\,,\\
     \\
     C_{h,+}^{{\rm M/M0},(1)} \neq 0\,,\\
     \\
-    C_{h,+}^{{\rm M/M0},(2)} = 0\mbox{ (unknown)}\,,\\
-\\
-    C_{h,+}^{{\rm M/M0},(3)} = 0\mbox{ (unknown)}\,.
+    C_{h,+}^{{\rm M/M0},(2)}\mbox{ and }C_{h,+}^{{\rm M/M0},(3)}\mbox{ unknown}\,,
   \end{array}
 \end{equation}
-The resulting $B$ coefficient functions are:
+with:
+\begin{equation}
+  \kappa_h=\left\{
+    \begin{array}{ll}
+      \displaystyle \sqrt{1+\frac{4m_h^2}{Q^2}}&\quad\mbox{for }F_2\,,\\
+      \\
+      \displaystyle \frac{4m_h^2}{Q^2}\left(1+\frac{4m_h^2}{Q^2}\right)^{-\frac12}&\quad\mbox{for }F_L\,.
+    \end{array}
+    \right.
+\end{equation}
+In the M case, the gluon and pure-singlet coefficient functions
+$C_{h,g}^{\rm M}$ and $C_{h,\rm PS}^{\rm M}$ are to be convoluted with
+$\chi=x/\eta$ computed using $\eta=(1+4m_h^2/Q^2)^{-1}$, while the
+coefficient functions $C_{h,+}^{\rm M}$ using
+$\eta=2/(1+\sqrt{1+4m_h^2/Q^2})$.
+
+We now compute the resulting $B$ coefficient functions for $h\leq
+n_f$. We start from the heavy-quark-initiated channel and define
+$B_{hh}\equiv B_{hh,\rm PS}+B_{h,+}$ because only this combination is
+convoluted with $f_h^{+(n_f)}$. Neglecting the mass of $h$ beyond
+$\mathcal{O}(\alpha_s)$, one has:
 \begin{equation}
   \begin{array}{rcl}
-    \displaystyle B_{h,g}^{{\rm M/M0}, (0)}&=&\displaystyle 0\,,\\
+    \displaystyle B_{hh}^{{\rm M/M0},(0)}&=&\displaystyle C_{h,+}^{{\rm M/M0},(0)}\,,\\
 \\
-    \displaystyle B_{h,g}^{{\rm M/M0},(1)}&=&\displaystyle C_{h,g}^{{\rm M/M0},(1)}+\mathcal{A}_{n_l,hg}^{(1)}\,,\\
+    \displaystyle B_{hh}^{{\rm M/M0},(1)}&=&\displaystyle C_{h,+}^{{\rm M/M0},(1)}-C_{h,+}^{{\rm M/M0},(0)}\otimes A_{hh}^{(1)}\,,\\
 \\
-    \displaystyle B_{h,g}^{{\rm M/M0},(2)}&=&\displaystyle C_{h,g}^{{\rm M/M0},(2)}+C_{h,+}^{{\rm M/M0},(1)}\otimes\mathcal{A}_{n_l,hg}^{(1)}+\mathcal{A}_{n_l,hg}^{(2)}\,,\\
-\\
-    \displaystyle B_{h,g}^{{\rm M/M0},(3)}&=&\displaystyle C_{h,g}^{{\rm M/M0},(3)}+\mathcal{M}_{n_l}^{(1)}C_{h,g}^{{\rm M/M0},(2)}+(\mathcal{M}_{n_l}^{(2)}-(\mathcal{M}_{n_l}^{(1)})^2)C_{h,g}^{{\rm M/M0},(1)}+\mathcal{M}_{n_l}^{(1)}C_{h,+}^{{\rm M/M0},(1)}\otimes\mathcal{A}_{n_l,hg}^{(1)}\\
-\\
-&+&\displaystyle C_{h,+}^{{\rm M/M0},(1)}\otimes\mathcal{A}_{n_l,hg}^{(2)}+C_{h,g}^{{\rm M/M0},(1)}\otimes\mathcal{A}_{n_l,gg}^{(2)}+\mathcal{A}_{n_l,hg}^{(3)}\,,
+    \displaystyle B_{hh}^{{\rm M/M0},(k)}&=&\displaystyle C_{+}^{{\rm ZM},(k)}+C_{\rm PS}^{{\rm ZM},(k)}\,,\quad k=2,3\,.
   \end{array}
+\label{eq:BHeavyHeavy}
 \end{equation}
-where we have used the facts that $C_{h,l}^{{\rm M/M0},(0)}=C_{h,l}^{{\rm M/M0},(1)}=0$
-
-
-
+Since the quark $h$ is treated as massless in $B_{hh}^{{\rm M},(2)}$,
+the gluon-radiation corrections due to the other heavy quarks can be
+included exactly as in Eq.~(\ref{eq:BLightNS}), excluding $h$ from the
+sums. For the gluon, we find:
 \begin{equation}
   \begin{array}{rcl}
-    \displaystyle B_{hj,\rm PS}^{{\rm M/M0}, (0)}&=&\displaystyle 0\,,\\
+    \displaystyle B_{h,g}^{(1)}&=&\displaystyle C_{h,g}^{(1)}-B_{hh}^{(0)}\otimes A_{hg}^{(1)}\,,\\
 \\
-    \displaystyle B_{hj, \rm PS}^{{\rm M/M0},(1)}&=&\displaystyle \delta_{hj}\mathcal{A}_{n_l,hh}^{(1)}\,,\\
+    \displaystyle B_{h,g}^{(2)}&=&\displaystyle C_{h,g}^{(2)}-B_{hh}^{(1)}\otimes A_{hg}^{(1)}-B_{hh}^{(0)}\otimes \widehat{A}_{hg}^{(2)}\,,\\
 \\
-    \displaystyle B_{hj, \rm PS}^{{\rm M/M0},(2)}&=&\displaystyle \delta_{hj}C_{hh,\rm PS}^{{\rm M/M0},(2)}+\delta_{hj}C_{h,g}^{{\rm M/M0},(1)}\otimes\mathcal{A}_{n_l,gh}^{(1)}+\mathcal{A}_{n_l,hj}^{(2)}\,,\\
+    \displaystyle B_{h,g}^{(3)}&=&\displaystyle C_{h,g}^{(3)}-M^{(1)}C_{h,g}^{(2)}-\left(M^{(2)}-2(M^{(1)})^2\right)C_{h,g}^{(1)}-C_{h,g}^{(1)}\otimes A_{gg}^{(2)}\\
 \\
-    \displaystyle B_{hj, \rm PS}^{{\rm M/M0},(3)}&=&\displaystyle\delta_{hj}C_{hh,\rm PS}^{{\rm M/M0},(3)}+2\delta_{hj}\mathcal{M}_{n_l}^{(1)}C_{hh,\rm PS}^{{\rm M/M0},(2)}+\delta_{hj}C_{h,g}^{{\rm M/M0},(2)}\otimes\mathcal{A}_{n_l,gh}^{(1)}+\delta_{hj}C_{hh,\rm PS}^{{\rm M/M0},(2)}\otimes\mathcal{A}_{n_l,hh}^{(1)}\\
+&-&\displaystyle B_{hh}^{(2)}\otimes A_{hg}^{(1)}-B_{hh}^{(1)}\otimes \widehat{A}_{hg}^{(2)}-B_{hh}^{(0)}\otimes \widehat{A}_{hg}^{(3)}\,,
+  \end{array}
+\label{eq:BHeavyGluon}
+\end{equation}
+while for the pure singlet with $j\neq h$, we find:
+\begin{equation}
+  \begin{array}{rcl}
+    \displaystyle B_{hj, \rm PS}^{(1)}&=&\displaystyle 0\,,\\
 \\
-&+&\displaystyle\delta_{hj}\mathcal{M}_{n_l}^{(1)}C_{h,g}^{{\rm M/M0},(1)}\otimes\mathcal{A}_{n_l,gh}^{(1)}+C_{h,g}^{{\rm M/M0},(1)}\otimes\mathcal{A}_{n_l,gj}^{(2)}+\mathcal{A}_{n_l,hj}^{(3)}\,,
+    \displaystyle B_{hj, \rm PS}^{(2)}&=&\displaystyle C_{h,\rm PS}^{(2)}-B_{hh}^{(0)}\otimes A_{hq}^{(2)}\,,\\
+\\
+    \displaystyle B_{hj, \rm PS}^{(3)}&=&\displaystyle C_{h,\rm PS}^{(3)}-2M^{(1)}C_{h,\rm PS}^{(2)}-C_{h,g}^{(1)}\otimes A_{gq}^{(2)}-B_{hh}^{(1)}\otimes A_{hq}^{(2)}-B_{hh}^{(0)}\otimes \widehat{A}_{hq}^{(3)}\,,
+  \end{array}
+\label{eq:BHeavyPS}
+\end{equation}
+where we omitted the superscripts M and M0 and defined:
+\begin{equation}
+  \begin{array}{l}
+    \widehat{A}_{hg}^{(2)}=A_{hg}^{(2)}+M^{(1)}A_{hg}^{(1)}\,,\\
+\\
+    \widehat{A}_{hg}^{(3)}=A_{hg}^{(3)}+M^{(1)}A_{hg}^{(2)}+(M^{(1)})^2A_{hg}^{(1)}-A_{hg}^{(1)}\otimes A_{gg}^{(2)}\,,\\
+\\
+    \widehat{A}_{hq}^{(3)}=A_{hq}^{(3)}-A_{hg}^{(1)}\otimes A_{gq}^{(2)}\,.
   \end{array}
 \end{equation}
+All of the functions $M$ and $A$ in the equations above are evaluated
+at $m_h$. Up to $\mathcal{O}(\alpha_s^2)$, this is the exact result of
+Eq.~(\ref{eq:BCFsGeneral}) also when more than one heavy quark is
+active: in the gluon and light-quark channels, the dependence on the
+masses of the other heavy quarks introduced by
+$\mathcal{M}_{n_l}^{(1)}$ and $\mathcal{A}_{n_l,gg}^{(1)}$ cancels. In
+the channels with $j>n_l$, we have neglected the mass of the initiating
+quark $j$. At $\mathcal{O}(\alpha_s^3)$, we have neglected the
+dependence on the masses of the other heavy quarks, so that $C_{h,g}^{(3)}$ and $C_{h,\rm PS}^{(3)}$ are to be computed with
+$n_f-1$ massless flavours. We also note that the
+$\mathcal{O}(\alpha_s^2)$ matching functions $A_{hh}^{(2)}$ and
+$A_{gh}^{(2)}$, currently unknown, do not appear. The reason is that
+they always combine with $C_{h,+}^{(2)}$ to give $B_{hh}^{(2)}$, which
+is fixed by Eq.~(\ref{eq:BHeavyHeavy}).
 
+The FONLL heavy structure functions then read:
+\begin{equation}
+F_h^{\rm FONLL}=x\sum_{k=0}^3\left[a_s^{(n_f)}\right]^k\left[B_{h,g}^{{\rm FONLL},(k)}\otimes f_g^{(n_f)}+\sum_{j=1\atop j\neq h}^6 B_{hj,\rm PS}^{{\rm FONLL},(k)}\otimes  f_j^{+(n_f)}+B_{hh}^{{\rm FONLL},(k)}\otimes f_h^{+(n_f)}\right]\,,
+\end{equation}
+where:
+\begin{equation}
+  \begin{array}{l}
+    B_{h,g}^{{\rm FONLL},(k)}=B_{h,g}^{{\rm M},(k)}\,,\\
+    \\
+    B_{hj,\rm PS}^{{\rm FONLL},(k)}=B_{hj,\rm PS}^{{\rm M},(k)}\,,\\
+    \\
+    B_{hh}^{{\rm FONLL},(k)}=B_{hh}^{{\rm M},(k)}\,,
+  \end{array}
+\label{eq:FONLLCFsHeavy}
+\end{equation}
+for $h\leq n_f$. If $h>n_f$, \textit{i.e.} if the heavy quark is not
+active, its mass is not involved in the matching. Therefore, one
+simply has $B_{h,g}^{{\rm FONLL},(k)}=C_{h,g}^{{\rm M},(k)}$ and
+$B_{hj,\rm PS}^{{\rm FONLL},(k)}=C_{h,\rm PS}^{{\rm M},(k)}$, computed
+with $n_f$ massless flavours, while the last term is absent unless the
+quark $h$ has an intrinsic component.
+
+In {\tt APFEL++}, $C_{h,g}^{{\rm M},(3)}$ and $C_{h,\rm PS}^{{\rm
+    M},(3)}$ are implemented in the approximation of the {\tt ADANI}
+code, based on the idea of Ref.~\cite{Kawamura:2012cr}. As a
+consequence, $B_{h,g}^{{\rm M},(3)}$ and $B_{hj,\rm PS}^{{\rm M},(3)}$
+approach their massless limit slowly as $Q$ grows. However, this limit
+is known exactly and coincides with the ZM coefficient functions with
+$n_f$ active flavours. Therefore, for $h\leq n_f$ and only for $k=3$,
+we replace the first two lines of Eq.~(\ref{eq:FONLLCFsHeavy}) with:
+\begin{equation}
+  \begin{array}{l}
+    B_{h,g}^{{\rm FONLL},(3)}=\omega(\xi_h)B_{h,g}^{{\rm M},(3)}+\left[1-\omega(\xi_h)\right]C_{g}^{{\rm ZM},(3)}\,,\\
+    \\
+    B_{hj,\rm PS}^{{\rm FONLL},(3)}=\omega(\xi_h)B_{hj,\rm PS}^{{\rm M},(3)}+\left[1-\omega(\xi_h)\right]C_{\rm PS}^{{\rm ZM},(3)}\,,
+  \end{array}
+\label{eq:FONLLLargeQ}
+\end{equation}
+with $\xi_h=Q^2/m_h^2$ and:
+\begin{equation}
+  \omega(\xi_h)=\left\{
+    \begin{array}{ll}
+      1&\quad\xi_h\leq\xi_{\rm min}\,,\\
+      \\
+      1-3t^2+2t^3&\quad\xi_{\rm min}<\xi_h<\xi_{\rm max}\,,\\
+      \\
+      0&\quad\xi_h\geq\xi_{\rm max}\,,
+    \end{array}
+  \right.\qquad t=\frac{\ln\left(\xi_h/\xi_{\rm min}\right)}{\ln\left(\xi_{\rm max}/\xi_{\rm min}\right)}\,,
+\end{equation}
+so that the transition is smooth. Since the replacement only takes
+place at large $Q$, it neglects corrections of
+$\mathcal{O}(\alpha_s^3m_h^2/Q^2)$. By default, we set $\xi_{\rm
+  min}=100$ and $\xi_{\rm max}=1000$ for $F_2$, and $\xi_{\rm
+  min}=1000$ and $\xi_{\rm max}=10000$ for $F_L$, for which mass
+corrections are larger.
 
 % \newpage
 % This can also be split as follows:
@@ -1293,69 +1462,65 @@ where we have used the facts that $C_{h,l}^{{\rm M/M0},(0)}=C_{h,l}^{{\rm M/M0},
 % \end{equation}
 
 \newpage
-There is a final aspect that we need to address. While the ZM and M0
-structure functions are integrated between $x$ and 1, the M structure
-function is integrated between $\chi$ and 1. Therefore, we cannot
-really define combinations like in Eqs.~(\ref{eq:FONLLCFsLight})
+There is a final aspect that we need to address. While the massless
+contributions to $B_j^{\rm M}$ are integrated between $x$ and 1, the
+massive ones are integrated between $\chi=x/\eta$ and 1, with $\eta$
+depending on the contribution. Therefore, we cannot really define
+combinations like in Eqs.~(\ref{eq:FONLLCFsLight})
 and~(\ref{eq:FONLLCFsHeavy}) because different components are to be
 integrated over different ranges. This problem can be solved by
-computing the convolution integrals on a grid. Indeed, as we have seen
-above, for the ZM and M0 structure functions one has:
+computing the convolution integrals on a grid. Let us denote by
+$F^{(\eta)}$ and $B_j^{(\eta)}$ the contributions to $F^{\rm M}$ and
+$B_j^{\rm M}$ characterised by a given value of $\eta$. As we have
+seen above, for the contributions with $\eta=1$ one has:
 \begin{equation}
-  F^{\rm ZM}(x_\beta,Q)=\sum_\alpha C_{j,\beta\alpha}^{\rm ZM}\left(a_s(Q)\right)\overline{f}_{j,\alpha}(Q)\,,\quad
-  F^{\rm M0}(x_\beta,Q)=\sum_\alpha B_{j,\beta\alpha}^{\rm M0}\left(a_s(Q),\frac{m_h}{Q}\right)\overline{f}_{j,\alpha}(Q)\,,
+  F^{(1)}(x_\beta,Q)=\sum_\alpha B_{j,\beta\alpha}^{(1)}\left(a_s(Q),\frac{m_h}{Q}\right)\overline{f}_{j,\alpha}(Q)\,,
 \end{equation}
 where $\overline{f}_{j,\alpha}(Q)=x_\alpha f_j(x_\alpha,Q)$, and
-$C_{j,\beta\alpha}^{\rm ZM}$ and $B_{j,\beta\alpha}^{\rm M0}$ are
-computed as appropriate integrals involving interpolation functions
-and coefficient functions. Importantly, both indices $\alpha$ and
-$\beta$ run over the same grid. Unfortunately, computing the M
-structure function at $x_\beta$ does not admit the same
-representation. The reason is that, in this case, the grid has to be
-thought to discretise the variable $\chi$, not
-$x$. Defining:\footnote{The factor of $\eta$ in front of
-  $\mathcal{F}^{\rm M}$ is needed to compensate the factor of $x/\eta$
-  and reduce it to $x$, as prescribed by the second equation in
-  Eq.~(\ref{eq:massiveSFafterSchemeChange}). In {\tt APFEL++}, this
-  factor is already included in the coefficient functions.}
+$B_{j,\beta\alpha}^{(1)}$ are computed as appropriate integrals
+involving interpolation functions and coefficient
+functions. Importantly, both indices $\alpha$ and $\beta$ run over the
+same grid. Unfortunately, computing the contributions with $\eta\neq
+1$ at $x_\beta$ does not admit the same representation. The reason is
+that, in this case, the grid has to be thought to discretise the
+variable $\chi$, not $x$. Defining:\footnote{The factor of $\eta$ in
+  front of $\mathcal{F}^{(\eta)}$ is needed to compensate the factor of
+  $x/\eta$ and reduce it to $x$, as prescribed by the second equation
+  in Eq.~(\ref{eq:SFAllSchemes}). In {\tt APFEL++}, this factor is
+  already included in the coefficient functions that involve the
+  production of a pair of heavy quarks.}
 \begin{equation}
-F^{\rm M}\left(x,Q\right)=\eta\mathcal{F}^{\rm M}\left(\frac{x}{\eta},Q\right)\,,
+F^{(\eta)}\left(x,Q\right)=\eta\mathcal{F}^{(\eta)}\left(\frac{x}{\eta},Q\right)\,,
 \end{equation}
-in order to obtain $F^{\rm M}(x_\beta,Q)$, one needs to interpolate
-$\mathcal{F}^{\rm M}$ as follows:
+in order to obtain $F^{(\eta)}(x_\beta,Q)$, one needs to interpolate
+$\mathcal{F}^{(\eta)}$ as follows:
 \begin{equation}
-F^{\rm M}(x_\beta,Q)=\eta\mathcal{F}^{\rm M}\left(\frac{x_\beta}{\eta},Q\right)=\sum_{\gamma}w_\gamma\left(\frac{x_\beta}{\eta}\right)\eta\mathcal{F}^{\rm M}(x_\gamma,Q) =\sum_\alpha\left(\sum_{\gamma}w_\gamma\left(\frac{x_\beta}{\eta}\right)\eta B_{j,\gamma\alpha}^{\rm M}\left(a_s(Q),\frac{m_h}{Q}\right)\right)\overline{f}_{j,\alpha}(Q)\,.
+F^{(\eta)}(x_\beta,Q)=\eta\mathcal{F}^{(\eta)}\left(\frac{x_\beta}{\eta},Q\right)=\sum_{\gamma}w_\gamma\left(\frac{x_\beta}{\eta}\right)\eta\mathcal{F}^{(\eta)}(x_\gamma,Q) =\sum_\alpha\left(\sum_{\gamma}w_\gamma\left(\frac{x_\beta}{\eta}\right)\eta B_{j,\gamma\alpha}^{(\eta)}\left(a_s(Q),\frac{m_h}{Q}\right)\right)\overline{f}_{j,\alpha}(Q)\,.
 \end{equation}
 If one then also defines:
 \begin{equation}
-B_{j,\alpha}^{\rm M}\left(y,a_s(Q),\frac{m_h}{Q}\right)=\sum_{\gamma}w_\gamma\left(y\right)B_{j,\gamma\alpha}^{\rm M}\left(a_s(Q),\frac{m_h}{Q}\right)\,,
+B_{j,\alpha}^{(\eta)}\left(y,a_s(Q),\frac{m_h}{Q}\right)=\sum_{\gamma}w_\gamma\left(y\right)B_{j,\gamma\alpha}^{(\eta)}\left(a_s(Q),\frac{m_h}{Q}\right)\,,
 \end{equation}
 one has:
 \begin{equation}
-F^{\rm M}(x_\beta,Q)=\sum_\alpha\eta B_{j,\alpha}^{\rm M}\left(\frac{x_\beta}{\eta},a_s(Q),\frac{m_h}{Q}\right)\overline{f}_{j,\alpha}(Q)\,,
+F^{(\eta)}(x_\beta,Q)=\sum_\alpha\eta B_{j,\alpha}^{(\eta)}\left(\frac{x_\beta}{\eta},a_s(Q),\frac{m_h}{Q}\right)\overline{f}_{j,\alpha}(Q)\,,
 \end{equation}
-which effectively allows us to compute $F^{\rm M}(x_\beta,Q)$
-summing on the same grid as the other structure functions. Finally,
-the FONLL structure function is computed as follows:
+which effectively allows us to compute $F^{(\eta)}(x_\beta,Q)$ summing
+on the same grid as the contributions with $\eta=1$. Finally, the
+FONLL structure function is computed as follows:
 \begin{equation}
-  F^{\rm FONLL}(x_\beta,Q)=\sum_\alpha \left[\eta B_{j,\alpha}^{\rm M}\left(\frac{x_\beta}{\eta},a_s(Q),\frac{m_h}{Q}\right)+f(Q)\left(C_{j,\beta\alpha}^{\rm ZM}\left(a_s(Q)\right)-B_{j,\beta\alpha}^{\rm M0}\left(a_s(Q),\frac{m_h}{Q}\right)\right)\right]\overline{f}_{j,\alpha}\,,
-\end{equation}
-or, more compactly:
-\begin{equation}
-  F^{\rm FONLL}(x_\beta,Q)=\sum_\alpha C_{j,\beta\alpha}^{\rm FONLL}\left(a_s(Q),\frac{m_h}{Q}\right)\overline{f}_{j,\alpha}\,,
+  F^{\rm FONLL}(x_\beta,Q)=\sum_\alpha C_{j,\beta\alpha}^{\rm FONLL}\left(a_s(Q),\frac{m_h}{Q}\right)\overline{f}_{j,\alpha}(Q)\,,
 \end{equation}
 where the operators:
 \begin{equation}
-\begin{array}{rcl}
-\displaystyle C_{j,\beta\alpha}^{\rm FONLL}\left(a_s(Q),\frac{m_h}{Q}\right)&=&\displaystyle\eta B_{j,\alpha}^{\rm M}\left(\frac{x_\beta}{\eta},a_s(Q),\frac{m_h}{Q}\right)+f(Q)\left(C_{j,\beta\alpha}^{\rm ZM}\left(a_s(Q)\right)-B_{j,\beta\alpha}^{\rm M0}\left(a_s(Q),\frac{m_h}{Q}\right)\right)\\
-\\
-&=&\displaystyle \sum_{k=0}a_s^l(Q)\underbrace{\left[\eta B_{j,\alpha}^{{\rm M},(l)}\left(\frac{x_\beta}{\eta},\frac{m_h}{Q}\right)+f(Q)\left(C_{j,\beta\alpha}^{{\rm ZM},(l)}-B_{j,\beta\alpha}^{{\rm M0},(l)}\left(\frac{m_h}{Q}\right)\right)\right]}_{C_{j,\beta\alpha}^{{\rm FONLL},(l)}\left(\frac{m_h}{Q}\right)}\,,
-\end{array}
+C_{j,\beta\alpha}^{\rm FONLL}\left(a_s(Q),\frac{m_h}{Q}\right)=\sum_{\eta}\eta B_{j,\alpha}^{(\eta)}\left(\frac{x_\beta}{\eta},a_s(Q),\frac{m_h}{Q}\right)=\sum_{k=0}a_s^k(Q)\underbrace{\left[\sum_{\eta}\eta B_{j,\alpha}^{(\eta),(k)}\left(\frac{x_\beta}{\eta},\frac{m_h}{Q}\right)\right]}_{C_{j,\beta\alpha}^{{\rm FONLL},(k)}\left(\frac{m_h}{Q}\right)}\,,
 \end{equation}
-can be precomputed and stored. The flip side is that
-$C_{j,\beta\alpha}^{{\rm FONLL},(l)}\neq C_{j,0(\alpha-\beta)}^{{\rm
-    FONLL},(l)}$, which forces us to save the entire matrix in $\beta$
-and $\alpha$ rather than only its first line.
+can be precomputed and stored. In addition, since the nodes of the
+grid are uniformly distributed in $\ln x$, one has that
+$w_\gamma(x_\beta/\eta)=w_{\gamma-\beta}(x_0/\eta)$. Therefore, the
+symmetry $C_{j,\beta\alpha}^{{\rm FONLL},(k)}=C_{j,0(\alpha-\beta)}^{{\rm
+    FONLL},(k)}$ holds also for $\eta\neq 1$, which allows us to save
+only the first line of these matrices.
 
 \section{Renormalisation and factorisation scale variations}
 
@@ -1676,7 +1841,7 @@ matrix $T$ takes the form:
 with $\theta_{ji}=1$ for $j\geq i$ and zero otherwise. In addition,
 one can show that:
 \begin{equation}
-\sum_{j=1}^6T_{ij} = 0\,,\quad\mbox{and}\quad \sum_{i=1}^6T_{ij} = \delta_{1j}\,.
+\sum_{j=1}^6T_{ij} = \delta_{i1}\,,\quad\mbox{and}\quad \sum_{i=1}^6T_{ij} = \delta_{1j}\,.
 \end{equation}
 Now, we can plug Eq.~(\ref{Rotation}) into Eq.~(\ref{StructFuncDef})
 and, using Eq.~(\ref{TransDef}), we get:
@@ -1721,7 +1886,7 @@ where $\epsilon$ is an infinitesimal positive number that ensures that
 the case $Q^2=m_j^2$ is included in the second term of the r.h.s. of
 Eq.~(\ref{SumCoef}). Eq.~(\ref{SumCoef}) can be rewritten as:
 \begin{equation}
-\sum_{i=1}^j\hat{C}_i-j\hat{C}_j = \theta_{n_fj}\left[K_jC_+\right]+\theta_{j,n_f-1}\left[ C_++n_f C_{\rm PS}\right]\,.
+\sum_{i=1}^j\hat{C}_i-j\hat{C}_j = \theta_{n_fj}\left[K_jC_+\right]+\theta_{j,n_f+1}\left[ C_++n_f C_{\rm PS}\right]\,.
 \end{equation}
 In addition, neglecting intrinsic heavy-quark contributions, one can
 easily see that:
@@ -1919,7 +2084,7 @@ $\mathcal{O}(\alpha_s^2)$, one has that:
 \begin{equation}
 \begin{array}{ll}
   P_{ij}^{(k)} \rightarrow P_{ij}^{(k)} &\quad i,j=g,q(\Sigma)\\
-  P_{ij}^{(k)} \rightarrow \delta_{ij}P_+^{(k)} &\quad i,j=T_{3},T_{8},V_{15},T_{24},T_{35}\\
+  P_{ij}^{(k)} \rightarrow \delta_{ij}P_+^{(k)} &\quad i,j=T_{3},T_{8},T_{15},T_{24},T_{35}\\
   P_{ij}^{(k)} \rightarrow \delta_{ij}P_-^{(k)} &\quad i,j=V,V_{3},V_{8},V_{15},V_{24},V_{35}
 \end{array}
 \end{equation}
@@ -2396,7 +2561,7 @@ helicity of the incoming lepton and $\eta_W=\frac{1}{2}
 \begin{equation}
 \begin{array}{lcl}
 \displaystyle F_L^i & = & \displaystyle F_2^i - 2xF_1^i\\ \\
-\displaystyle F_L^i & = & \displaystyle g_4^i - 2xg_5^i\,.
+\displaystyle g_L^i & = & \displaystyle g_4^i - 2xg_5^i\,.
 \end{array}
 \end{equation}
 Because the same tensor structure occurs in the spin-dependent and 

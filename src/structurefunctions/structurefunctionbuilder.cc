@@ -12,11 +12,14 @@
 #include "apfel/zeromasscoefficientfunctionspol_sl.h"
 #include "apfel/massivecoefficientfunctionsunp_sl.h"
 #include "apfel/massivezerocoefficientfunctionsunp_sl.h"
+#include "apfel/matchingconditions_sl.h"
+#include "apfel/matchingconditions_sl_ome.h"
 #include "apfel/zeromasscoefficientfunctionsunp_tl.h"
 #include "apfel/splittingfunctionspol_sl.h"
 #include "apfel/tabulateobject.h"
 #include "apfel/betaqcd.h"
 
+#include <algorithm>
 #include <numeric>
 
 namespace apfel
@@ -1230,12 +1233,9 @@ namespace apfel
     const bool IsL = (sf == Cm2CC::FL);
 
     // ===============================================================
-    // The rescaled operators needed for the massive components are
-    // not translationally invariant. Therefore, all of the operators
-    // that enter the structure functions need to be extended.
-    const auto Op = [=, &g] (Expression const& e, bool const& ext) -> Operator { return Operator{g, e, IntEps, false, ext}; };
-    const Operator Id   = Op(Identity{}, false);
-    const Operator Zero = Op(Null{}, true);
+    const auto Op = [=, &g] (Expression const& e) -> Operator { return Operator{g, e, IntEps}; };
+    const Operator Id   = Op(Identity{});
+    const Operator Zero = Op(Null{});
 
     // Function that combines non-singlet, pure-singlet, and gluon
     // coefficient functions into the operands of the convolution
@@ -1258,28 +1258,28 @@ namespace apfel
     std::vector<std::map<int, Operator>> Light;
     if (sf == Cm2CC::F2)
       {
-        Light.push_back(Combine(Op(Identity{}, true), Zero, Zero, 1));
-        Light.push_back(Combine(Op(C21ns{}, true), Zero, (plus ? Op(C21g{}, true) : Zero), 1));
-        Light.push_back(Combine((plus ? Op(C22nsp{actnf}, true) : Op(C22nsm{actnf}, true)),
-                                (plus ? Op(C22ps{}, true) : Zero), (plus ? Op(C22g{}, true) : Zero), 1));
-        Light.push_back(Combine((plus ? Op(C23nsp{actnf, false}, true) : Op(C23nsm{actnf, false}, true)),
-                                (plus ? Op(C23ps{actnf, false}, true) : Zero), (plus ? Op(C23g{actnf, false}, true) : Zero), 1));
+        Light.push_back(Combine(Op(Identity{}), Zero, Zero, 1));
+        Light.push_back(Combine(Op(C21ns{}), Zero, (plus ? Op(C21g{}) : Zero), 1));
+        Light.push_back(Combine((plus ? Op(C22nsp{actnf}) : Op(C22nsm{actnf})),
+                                (plus ? Op(C22ps{}) : Zero), (plus ? Op(C22g{}) : Zero), 1));
+        Light.push_back(Combine((plus ? Op(C23nsp{actnf, false}) : Op(C23nsm{actnf, false})),
+                                (plus ? Op(C23ps{actnf, false}) : Zero), (plus ? Op(C23g{actnf, false}) : Zero), 1));
       }
     else if (sf == Cm2CC::FL)
       {
         Light.push_back(Combine(Zero, Zero, Zero, 1));
-        Light.push_back(Combine(Op(CL1ns{}, true), Zero, (plus ? Op(CL1g{}, true) : Zero), 1));
-        Light.push_back(Combine((plus ? Op(CL2nsp{actnf}, true) : Op(CL2nsm{actnf}, true)),
-                                (plus ? Op(CL2ps{}, true) : Zero), (plus ? Op(CL2g{}, true) : Zero), 1));
-        Light.push_back(Combine((plus ? Op(CL3nsp{actnf, false}, true) : Op(CL3nsm{actnf, false}, true)),
-                                (plus ? Op(CL3ps{actnf, false}, true) : Zero), (plus ? Op(CL3g{actnf, false}, true) : Zero), 1));
+        Light.push_back(Combine(Op(CL1ns{}), Zero, (plus ? Op(CL1g{}) : Zero), 1));
+        Light.push_back(Combine((plus ? Op(CL2nsp{actnf}) : Op(CL2nsm{actnf})),
+                                (plus ? Op(CL2ps{}) : Zero), (plus ? Op(CL2g{}) : Zero), 1));
+        Light.push_back(Combine((plus ? Op(CL3nsp{actnf, false}) : Op(CL3nsm{actnf, false})),
+                                (plus ? Op(CL3ps{actnf, false}) : Zero), (plus ? Op(CL3g{actnf, false}) : Zero), 1));
       }
     else
       {
-        Light.push_back(Combine(Op(Identity{}, true), Zero, Zero, 1));
-        Light.push_back(Combine(Op(C31ns{}, true), Zero, Zero, 1));
-        Light.push_back(Combine((plus ? Op(C32nsp{actnf}, true) : Op(C32nsm{actnf}, true)), Zero, Zero, 1));
-        Light.push_back(Combine((plus ? Op(C33nsp{actnf}, true) : Op(C33nsm{actnf}, true)), (plus ? Zero : Op(C33nsv{}, true)), Zero, 1));
+        Light.push_back(Combine(Op(Identity{}), Zero, Zero, 1));
+        Light.push_back(Combine(Op(C31ns{}), Zero, Zero, 1));
+        Light.push_back(Combine((plus ? Op(C32nsp{actnf}) : Op(C32nsm{actnf})), Zero, Zero, 1));
+        Light.push_back(Combine((plus ? Op(C33nsp{actnf}) : Op(C33nsm{actnf})), (plus ? Zero : Op(C33nsv{})), Zero, 1));
       }
 
     // Massive coefficient functions tabulated in xi = Q2 / M2. The
@@ -1295,15 +1295,15 @@ namespace apfel
     // than the rescaled variable) multiplies F3.
     const TabulateObject<Operator> TabO1ns = Tabulate([=] (double const& lam) -> Operator
     {
-      return (IsL ? Op(CmL1qCC{lam}, false) : (Is3 ? lam * Op(Cm31qCC{lam}, false) : Op(Cm21qCC{lam}, false)));
+      return (IsL ? Op(CmL1qCC{lam}) : (Is3 ? lam * Op(Cm31qCC{lam}) : Op(Cm21qCC{lam})));
     });
     const TabulateObject<Operator> TabO1g = Tabulate([=] (double const& lam) -> Operator
     {
-      return (!plus ? 0 * Id : (IsL ? Op(CmL1gCC{lam}, false) : (Is3 ? lam * Op(Cm31gCC{lam}, false) : Op(Cm21gCC{lam}, false))));
+      return (!plus ? 0 * Id : (IsL ? Op(CmL1gCC{lam}) : (Is3 ? lam * Op(Cm31gCC{lam}) : Op(Cm21gCC{lam}))));
     });
 
     // NNLO massive
-    const auto Op2 = [=] (Cm2CC::Channel const& ch, double const& lam) -> Operator { return Op(Cm2CC{sf, ch, actnf, lam}, false); };
+    const auto Op2 = [=] (Cm2CC::Channel const& ch, double const& lam) -> Operator { return Op(Cm2CC{sf, ch, actnf, lam}); };
     const TabulateObject<Operator> TabO2ns = Tabulate([=] (double const& lam) -> Operator { return Op2(Cm2CC::QNS, lam) + ( plus ? 1 : - 1 ) * Op2(Cm2CC::QBNS, lam); });
     const TabulateObject<Operator> TabO2ps = Tabulate([=] (double const& lam) -> Operator { return (plus ? Op2(Cm2CC::PS, lam) : 0 * Id); });
     const TabulateObject<Operator> TabO2g  = Tabulate([=] (double const& lam) -> Operator { return (plus ? Op2(Cm2CC::G,  lam) : 0 * Id); });
@@ -2538,6 +2538,907 @@ namespace apfel
       FObj.C1.insert({0, Set<Operator>{FObj.ConvBasis.at(0), Not}});
       FObj.C2.insert({0, Set<Operator>{FObj.ConvBasis.at(0), Not}});
       FObj.C3.insert({0, Set<Operator>{FObj.ConvBasis.at(0), Not}});
+      return FObj;
+    };
+    t.stop();
+
+    return FLObj;
+  }
+
+  //_____________________________________________________________________________
+  std::function<StructureFunctionObjects(double const&, std::vector<double> const&)> InitializeF2NCObjectsFONLL(Grid                const& g,
+                                                                                                                std::vector<double> const& Masses,
+                                                                                                                std::vector<double> const& Thresholds,
+                                                                                                                double              const& IntEps,
+                                                                                                                int                 const& nxi,
+                                                                                                                double              const& ximin,
+                                                                                                                double              const& ximax,
+                                                                                                                int                 const& intdeg,
+                                                                                                                double              const& lambda,
+                                                                                                                double              const& IModThr,
+                                                                                                                double              const& IModAsy,
+                                                                                                                double              const& DampPow,
+                                                                                                                double              const& xiZMmin,
+                                                                                                                double              const& xiZMmax)
+  {
+    // Make sure that the vector of masses contains all the 6 masses.
+    if (Masses.size() != 6)
+      throw std::runtime_error(error("InitializeF2NCObjectsFONLL", "The vector of masses has to contain exactly 6 ordered masses."));
+
+    // Make sure that the bounds of the transition region are sensible.
+    if (xiZMmin <= 0 || xiZMmax < xiZMmin)
+      throw std::runtime_error(error("InitializeF2NCObjectsFONLL", "The bounds xiZMmin and xiZMmax have to be positive and ordered."));
+
+    // Determine number of massless flavours
+    int nl = 0;
+    for (auto const& m : Masses)
+      if (m < eps8)
+        nl++;
+
+    // Make sure that massless quarks are always active and massive
+    // ones are not.
+    if (NF(eps8, Thresholds) != nl)
+      throw std::runtime_error(error("InitializeF2NCObjectsFONLL", "The number of vanishing thresholds has to match that of vanishing masses."));
+
+    // Initalise DGLAP objects need for scale variations
+    const auto PDFObj = InitializeDglapObjectsQCDOme(g, Masses, Thresholds);
+
+    report("Initializing StructureFunctionObjects for F2 NC FONLL with " + std::to_string(nl) + " massless flavours... ");
+    Timer t;
+
+    // ===============================================================
+    // The coefficient functions are defined on grids in x / eta, with
+    // eta depending on the contribution. They are combined on the
+    // grid in x by means of the rescaling constructor of Operator.
+    const Operator Id  {g, Identity{}, IntEps};
+    const Operator Zero{g, Null{},     IntEps};
+
+    // Zero Mass coefficient functions
+    const Operator O21ns{g, C21ns{}, IntEps};
+    const Operator O21g {g, C21g{},  IntEps};
+    const Operator O22ps{g, C22ps{}, IntEps};
+    const Operator O22g {g, C22g{},  IntEps};
+    std::map<int, Operator> O22nsp;
+    for (int nf = nl; nf <= 6; nf++)
+      O22nsp.insert({nf, Operator{g, C22nsp{nf}, IntEps}});
+
+    // NNNLO, also with the fl11 contributions separated out, to be used
+    // with their own charges (see Fl11Charges).
+    std::map<int, Operator> O23nsp;
+    std::map<int, Operator> O23ps;
+    std::map<int, Operator> O23g;
+    std::map<int, Operator> O23nsp0;
+    std::map<int, Operator> O23ps0;
+    std::map<int, Operator> O23g0;
+    for (int nf = nl; nf <= 6; nf++)
+      {
+        O23nsp.insert({nf, Operator{g, C23nsp{nf}, IntEps}});
+        O23ps.insert({nf, Operator{g, C23ps{nf}, IntEps}});
+        O23g.insert({nf, Operator{g, C23g{nf}, IntEps}});
+        O23nsp0.insert({nf, Operator{g, C23nsp{nf, false}, IntEps}});
+        O23ps0.insert({nf, Operator{g, C23ps{nf, false}, IntEps}});
+        O23g0.insert({nf, Operator{g, C23g{nf, false}, IntEps}});
+      }
+    const Operator O23q11{g, C23q11{}, IntEps};
+    const Operator O23g11{g, C23g11{}, IntEps};
+
+    // Massless limit of the gluon-radiation coefficient function
+    const Operator Om022nsc {g, Cm022nsNC_c{},  IntEps};
+    const Operator Om022nsl {g, Cm022nsNC_l{},  IntEps};
+    const Operator Om022nsl2{g, Cm022nsNC_l2{}, IntEps};
+
+    // Matching functions
+    const Operator A1hg_l {g, AS1Hg_L{},   IntEps};
+    const Operator A1hh_c {g, AS1HH_0{},   IntEps};
+    const Operator A1hh_l {g, AS1HH_L{},   IntEps};
+    const Operator A2hg_c {g, AS2Hg_0{},   IntEps};
+    const Operator A2hg_l {g, AS2Hg_L{},   IntEps};
+    const Operator A2hg_l2{g, AS2Hg_L2{},  IntEps};
+    const Operator A2hq_c {g, APS2Hq_0{},  IntEps};
+    const Operator A2hq_l {g, APS2Hq_L{},  IntEps};
+    const Operator A2hq_l2{g, APS2Hq_L2{}, IntEps};
+    const Operator A2gg_c {g, AS2ggH_0{},  IntEps};
+    const Operator A2gg_l {g, AS2ggH_L{},  IntEps};
+    const Operator A2gg_l2{g, AS2ggH_L2{}, IntEps};
+    const Operator A2gq_c {g, AS2gqH_0{},  IntEps};
+    const Operator A2gq_l {g, AS2gqH_L{},  IntEps};
+    const Operator A2gq_l2{g, AS2gqH_L2{}, IntEps};
+    std::map<int, std::vector<Operator>> A3hg;
+    std::map<int, std::vector<Operator>> A3hq;
+    for (int nf = nl; nf < 6; nf++)
+      {
+        A3hg.insert({nf, {{g, AS3Hg_0_ome{nf}, IntEps}, {g, AS3Hg_L_ome{nf}, IntEps}, {g, AS3Hg_L2_ome{nf}, IntEps}, {g, AS3Hg_L3_ome{nf}, IntEps}}});
+        A3hq.insert({nf, {{g, APS3Hq_0_ome{nf}, IntEps}, {g, APS3Hq_L_ome{nf}, IntEps}, {g, APS3Hq_L2_ome{nf}, IntEps}, {g, APS3Hq_L3_ome{nf}, IntEps}}});
+      }
+
+    // Splitting functions needed to set the scale of the NNNLO massive
+    // coefficient functions to Q.
+    const Operator p0qq{g, P0ns{}, IntEps};
+    const Operator p0gq{g, P0gq{}, IntEps};
+    std::map<int, Operator> p0qg;
+    std::map<int, Operator> p0gg;
+    std::map<int, Operator> p1gq;
+    std::map<int, Operator> p1gg;
+    for (int nf = nl; nf < 6; nf++)
+      {
+        p0qg.insert({nf, Operator{g, P0qg{nf}, IntEps}});
+        p0gg.insert({nf, Operator{g, P0gg{nf}, IntEps}});
+        p1gq.insert({nf, Operator{g, P1gq{nf}, IntEps}});
+        p1gg.insert({nf, Operator{g, P1gg{nf}, IntEps}});
+      }
+
+    // Pair production, to be computed at x / eta with
+    // eta = 1 / ( 1 + 4 / xi ).
+    // NLO
+    const TabulateObject<Operator> TabO21g{[=,&g] (double const& xi) -> Operator
+      {
+        const double teta = 1 / ( 1 + 4 / xi );
+        return Operator{g, Cm21gNC{teta}, IntEps};
+      }, nxi, ximin, ximax, intdeg, {}, lambda};
+
+    // NNLO
+    const TabulateObject<Operator> TabO22ps{[=,&g] (double const& xi) -> Operator
+      {
+        const double teta = 1 / ( 1 + 4 / xi );
+        const Operator O22psc{g, Cm22psNC{teta}, IntEps};
+        const Operator O22psl{g, Cm22barpsNC{teta}, IntEps};
+        return O22psc + log(xi) * O22psl;
+      }, nxi, ximin, ximax, intdeg, {}, lambda};
+    const TabulateObject<Operator> TabO22g{[=,&g] (double const& xi) -> Operator
+      {
+        const double teta = 1 / ( 1 + 4 / xi );
+        const Operator O22gc{g, Cm22gNC{teta}, IntEps};
+        const Operator O22gl{g, Cm22bargNC{teta}, IntEps};
+        return O22gc + log(xi) * O22gl;
+      }, nxi, ximin, ximax, intdeg, {}, lambda};
+
+    // NNNLO (approximated) at the scale of the heavy-quark mass. Since
+    // it is linear in the number of massless flavours, tabulate the
+    // value at nl and the slope.
+    const TabulateObject<Operator> TabO23ps{[=,&g] (double const& xi) -> Operator
+      {
+        const double teta = 1 / ( 1 + 4 / xi );
+        return Operator{g, Cm2a3psNC{nl, teta, IModAsy, DampPow, false}, IntEps};
+      }, nxi, ximin, ximax, intdeg, {}, lambda};
+    const TabulateObject<Operator> TabO23psnf{[=,&g] (double const& xi) -> Operator
+      {
+        const double teta = 1 / ( 1 + 4 / xi );
+        return Operator{g, Cm2a3psNC{nl + 1, teta, IModAsy, DampPow, false}, IntEps} - TabO23ps.Evaluate(xi);
+      }, nxi, ximin, ximax, intdeg, {}, lambda};
+    const TabulateObject<Operator> TabO23g{[=,&g] (double const& xi) -> Operator
+      {
+        const double teta = 1 / ( 1 + 4 / xi );
+        return Operator{g, Cm2a3gNC{nl, teta, IModThr, IModAsy, DampPow, false}, IntEps};
+      }, nxi, ximin, ximax, intdeg, {}, lambda};
+    const TabulateObject<Operator> TabO23gnf{[=,&g] (double const& xi) -> Operator
+      {
+        const double teta = 1 / ( 1 + 4 / xi );
+        return Operator{g, Cm2a3gNC{nl + 1, teta, IModThr, IModAsy, DampPow, false}, IntEps} - TabO23g.Evaluate(xi);
+      }, nxi, ximin, ximax, intdeg, {}, lambda};
+
+    // Gluon radiation. The virtual part, proportional to delta(1-x),
+    // is separated out because it is to be computed at x.
+    const TabulateObject<Operator> TabO22nsr{[=,&g] (double const& xi) -> Operator
+      {
+        const double teta = 1 / ( 1 + 4 / xi );
+        const Cm22nsNC cm22ns{teta};
+        return Operator{g, cm22ns, IntEps} - cm22ns.Local(0) * Id;
+      }, nxi, ximin, ximax, intdeg, {}, lambda};
+    const TabulateObject<double> TabO22nsv{[=] (double const& xi) -> double
+      {
+        const double teta = 1 / ( 1 + 4 / xi );
+        return Cm22nsNC{teta}.Local(0) / teta;
+      }, nxi, ximin, ximax, intdeg, {}, lambda};
+
+    // Heavy-quark-initiated channels along with the respective
+    // subtraction terms, to be computed at x / eta with
+    // eta = 2 / ( 1 + kappa ) and kappa = sqrt( 1 + 4 / xi ), where
+    // kappa is also the LO coefficient function.
+    // NLO
+    const TabulateObject<Operator> TabB21hh{[=,&g] (double const& xi) -> Operator
+      {
+        const double lxi   = log(xi);
+        const double kappa = sqrt( 1 + 4 / xi );
+        return Operator{g, Cm21ns{1, 1, sqrt(xi), 1, 1}, IntEps} - kappa * ( A1hh_c + lxi * A1hh_l );
+      }, nxi, ximin, ximax, intdeg, {}, lambda};
+    const TabulateObject<Operator> TabB21hg{[=] (double const& xi) -> Operator
+      {
+        const double kappa = sqrt( 1 + 4 / xi );
+        return ( - kappa * log(xi) ) * A1hg_l;
+      }, nxi, ximin, ximax, intdeg, {}, lambda};
+
+    // NNLO
+    const TabulateObject<Operator> TabB22hq{[=] (double const& xi) -> Operator
+      {
+        const double lxi   = log(xi);
+        const double lxi2  = lxi * lxi;
+        const double kappa = sqrt( 1 + 4 / xi );
+        return ( - kappa ) * ( A2hq_c + lxi * A2hq_l + lxi2 * A2hq_l2 );
+      }, nxi, ximin, ximax, intdeg, {}, lambda};
+    const TabulateObject<Operator> TabB22hg{[=,&g] (double const& xi) -> Operator
+      {
+        const double lxi   = log(xi);
+        const double lxi2  = lxi * lxi;
+        const double kappa = sqrt( 1 + 4 / xi );
+        const Operator B21hh = Operator{g, Cm21ns{1, 1, sqrt(xi), 1, 1}, IntEps} - kappa * ( A1hh_c + lxi * A1hh_l );
+        return ( - lxi ) * ( B21hh * A1hg_l ) - kappa * ( A2hg_c + lxi * A2hg_l + lxi2 * ( A2hg_l2 + 4 * TR / 3 * A1hg_l ) );
+      }, nxi, ximin, ximax, intdeg, {}, lambda};
+
+    // Vector of distributions to skip
+    const std::vector<int> skip = {2, 4, 6, 8, 10, 12};
+
+    // Define object of the structure containing the DglapObjects
+    const auto F2Obj = [=] (double const& Q, std::vector<double> const& Ch) -> StructureFunctionObjects
+    {
+      // Determine number of active flavours
+      const int nf = NF(Q, Thresholds);
+
+      // fl11 charges, if provided
+      const bool fl11 = (Ch.size() == 30);
+      const std::vector<double> Ch11 = (fl11 ? Fl11Charges(Ch, nf) : std::vector<double>{});
+
+      // Fill in structure function object
+      StructureFunctionObjects FObj;
+      FObj.nf   = nf;
+      FObj.P    = PDFObj.at(nf);
+      FObj.skip = skip;
+
+      // Mass corrections to the NNLO non-singlet coefficient function
+      // due to the radiation of a pair of heavy quarks from a gluon.
+      std::map<int, Operator> GlRad;
+      Operator lNNLOns = O22nsp.at(nf);
+      for (int h = nl + 1; h <= 6; h++)
+        {
+          const double xi = pow(Q / Masses[h-1], 2);
+          Operator gr = Zero;
+          if (xi >= ximin && xi <= ximax)
+            {
+              const double teta = 1 / ( 1 + 4 / xi );
+              gr += Operator{TabO22nsr.Evaluate(xi), teta} + TabO22nsv.Evaluate(xi) * Id;
+
+              // Subtract the massless limit if the heavy quark is
+              // active because already included in the ZM coefficient
+              // function.
+              if (h <= nf)
+                {
+                  const double lxi = log(xi);
+                  gr -= Om022nsc + lxi * Om022nsl + ( lxi * lxi ) * Om022nsl2;
+                }
+            }
+          lNNLOns += gr;
+          GlRad.insert({h, gr});
+        }
+
+      // Coefficient functions of the single components
+      std::map<int, std::vector<std::map<int, Operator>>> Cf;
+
+      // Light components. The NNNLO corrections are massless.
+      const Operator l3ns = (fl11 ? O23nsp0 : O23nsp).at(nf);
+      const Operator l3ps = (fl11 ? O23ps0 : O23ps).at(nf);
+      const Operator l3g  = (fl11 ? O23g0 : O23g).at(nf);
+      for (int k = 1; k <= nl; k++)
+        Cf.insert({k, {
+            {{DISNCBasis::CNS, Id},      {DISNCBasis::CS, Id},                  {DISNCBasis::CG, Zero}},
+            {{DISNCBasis::CNS, O21ns},   {DISNCBasis::CS, O21ns},               {DISNCBasis::CG, O21g}},
+            {{DISNCBasis::CNS, lNNLOns}, {DISNCBasis::CS, lNNLOns + 6 * O22ps}, {DISNCBasis::CG, O22g}},
+            {{DISNCBasis::CNS, l3ns},    {DISNCBasis::CS, l3ns + 6 * l3ps},     {DISNCBasis::CG, l3g}}
+          }});
+
+      // Heavy components
+      for (int k = nl + 1; k <= 6; k++)
+        {
+          // Compute value of xi and check whether it is within the
+          // allowed interpolation range.
+          const double xi  = pow(Q / Masses[k-1], 2);
+          const bool  xiin = xi >= ximin && xi <= ximax;
+
+          // Quark- (ns), other-quark- (ps), and gluon-initiated (g)
+          // coefficient functions. The quark-initiated channel is
+          // massless at NNLO, except for the gluon-radiation
+          // corrections due to the other heavy quarks, and at NNNLO. It
+          // is absent if the quark is not active.
+          Operator O0ns = Zero;
+          Operator O1ns = Zero;
+          Operator O1g  = Zero;
+          Operator O2ns = Zero;
+          Operator O2ps = Zero;
+          Operator O2g  = Zero;
+          Operator O3ns = Zero;
+          Operator O3ps = Zero;
+          Operator O3g  = Zero;
+          if (xiin)
+            {
+              const double teta = 1 / ( 1 + 4 / xi );
+              O1g  += Operator{TabO21g.Evaluate(xi),  teta};
+              O2ps += Operator{TabO22ps.Evaluate(xi), teta};
+              O2g  += Operator{TabO22g.Evaluate(xi),  teta};
+
+              // NNNLO massive coefficient functions at the scale Q. The
+              // other active heavy quarks are treated as massless.
+              const int      nfl   = (k <= nf ? nf - 1 : nf);
+              const double   lxi   = log(xi);
+              const double   lxi2  = lxi * lxi;
+              const double   beta0 = beta0qcd(nfl);
+              const double   beta1 = beta1qcd(nfl);
+              const Operator C1g   = TabO21g.Evaluate(xi);
+              const Operator C2ps  = TabO22ps.Evaluate(xi);
+              const Operator C2g   = TabO22g.Evaluate(xi);
+              const Operator C1gp0gg = C1g * p0gg.at(nfl);
+              const Operator C1gp0gq = C1g * p0gq;
+              const Operator C3ps  = TabO23ps.Evaluate(xi) + ( nfl - nl ) * TabO23psnf.Evaluate(xi)
+                                     - lxi * ( C1g * p1gq.at(nfl) + C2g * p0gq + C2ps * p0qq - 2 * beta0 * C2ps )
+                                     - lxi2 / 2 * ( C1gp0gg * p0gq + C1gp0gq * p0qq - 3 * beta0 * C1gp0gq );
+              const Operator C3g   = TabO23g.Evaluate(xi) + ( nfl - nl ) * TabO23gnf.Evaluate(xi)
+                                     - lxi * ( C1g * p1gg.at(nfl) - beta1 * C1g + C2ps * p0qg.at(nfl) + C2g * p0gg.at(nfl) - 2 * beta0 * C2g )
+                                     - lxi2 / 2 * ( C1gp0gg * p0gg.at(nfl) + C1gp0gq * p0qg.at(nfl) - 3 * beta0 * C1gp0gg + 2 * pow(beta0, 2) * C1g );
+              O3ps += Operator{C3ps, teta};
+              O3g  += Operator{C3g,  teta};
+              if (k <= nf)
+                {
+                  const double kappa = sqrt( 1 + 4 / xi );
+                  const double heta  = 2 / ( 1 + kappa );
+                  O0ns += ( heta * kappa ) * Operator{Id, heta};
+                  O1ns += heta * Operator{TabB21hh.Evaluate(xi), heta};
+                  O1g  += heta * Operator{TabB21hg.Evaluate(xi), heta};
+                  O2ps += heta * Operator{TabB22hq.Evaluate(xi), heta};
+                  O2g  += heta * Operator{TabB22hg.Evaluate(xi), heta};
+                  O2ns += lNNLOns - GlRad.at(k) + O22ps;
+
+                  // Matching at NNNLO
+                  const double   lxi3   = lxi * lxi2;
+                  const double   M1     = 4 * TR * lxi / 3;
+                  const double   M2     = M1 * M1 + 38 * lxi / 3 + 14. / 3;
+                  const Operator A1hg   = lxi * A1hg_l;
+                  const Operator A2hg   = A2hg_c + lxi * A2hg_l + lxi2 * A2hg_l2;
+                  const Operator A2hq   = A2hq_c + lxi * A2hq_l + lxi2 * A2hq_l2;
+                  const Operator A2gg   = A2gg_c + lxi * A2gg_l + lxi2 * A2gg_l2;
+                  const Operator A2gq   = A2gq_c + lxi * A2gq_l + lxi2 * A2gq_l2;
+                  const Operator Ah2hg  = A2hg + M1 * A1hg;
+                  const Operator Ah3hg  = A3hg.at(nfl)[0] + lxi * A3hg.at(nfl)[1] + lxi2 * A3hg.at(nfl)[2] + lxi3 * A3hg.at(nfl)[3]
+                                          + M1 * Ah2hg - A1hg * A2gg;
+                  const Operator Ah3hq  = A3hq.at(nfl)[0] + lxi * A3hq.at(nfl)[1] + lxi2 * A3hq.at(nfl)[2] + lxi3 * A3hq.at(nfl)[3]
+                                          - A1hg * A2gq;
+                  const Operator B1hh   = TabB21hh.Evaluate(xi);
+                  O3ps -= Operator{2 * M1 * C2ps + C1g * A2gq, teta} + heta * Operator{B1hh * A2hq + kappa * Ah3hq, heta};
+                  O3g  -= Operator{M1 * C2g + ( M2 - 2 * M1 * M1 ) * C1g + C1g * A2gg, teta} + heta * Operator{B1hh * Ah2hg + kappa * Ah3hg, heta}
+                          + ( O22nsp.at(nf) + O22ps ) * A1hg;
+
+                  // The fl11 contributions are only known in the massless limit
+                  O3ps += l3ps - O23ps0.at(nf);
+                  O3g  += l3g  - O23g0.at(nf);
+                  O3ns += l3ns + l3ps;
+
+                  // Smooth transition of the NNNLO corrections to the
+                  // massless limit, approached too slowly by the
+                  // approximated coefficient functions.
+                  const double tzm = log(xi / xiZMmin) / log(xiZMmax / xiZMmin);
+                  const double wzm = (xi <= xiZMmin ? 1 : (xi >= xiZMmax ? 0 : 1 - tzm * tzm * ( 3 - 2 * tzm )));
+                  O3ps = wzm * O3ps + ( 1 - wzm ) * l3ps;
+                  O3g  = wzm * O3g  + ( 1 - wzm ) * l3g;
+                }
+            }
+          else if (k <= nf)
+            {
+              O0ns += Id;
+              O1ns += O21ns;
+              O1g  += O21g;
+              O2ns += lNNLOns - GlRad.at(k) + O22ps;
+              O2ps += O22ps;
+              O2g  += O22g;
+              O3ns += l3ns + l3ps;
+              O3ps += l3ps;
+              O3g  += l3g;
+            }
+
+          // The singlet operand multiplies the sum over all quarks. The
+          // non-singlet one has to compensate for the contribution of
+          // the quark k.
+          const Operator O2nsk = (k <= nf ? O2ns - O2ps : Zero);
+          const Operator O3nsk = (k <= nf ? O3ns - O3ps : Zero);
+          Cf.insert({k, {
+              {{DISNCBasis::CNS, O0ns},  {DISNCBasis::CS, O0ns},             {DISNCBasis::CG, Zero}},
+              {{DISNCBasis::CNS, O1ns},  {DISNCBasis::CS, O1ns},             {DISNCBasis::CG, O1g}},
+              {{DISNCBasis::CNS, O2nsk}, {DISNCBasis::CS, O2nsk + 6 * O2ps}, {DISNCBasis::CG, O2g}},
+              {{DISNCBasis::CNS, O3nsk}, {DISNCBasis::CS, O3nsk + 6 * O3ps}, {DISNCBasis::CG, O3g}}
+            }});
+        }
+
+      // fl11 operands. They vanish below O(as^3) and for inactive quarks.
+      if (fl11)
+        for (auto& c : Cf)
+          for (int i = 0; i < 4; i++)
+            {
+              c.second[i].insert({DISNCBasis::CQ11, (i == 3 && c.first <= nf ? O23q11 : Zero)});
+              c.second[i].insert({DISNCBasis::CG11, (i == 3 && c.first <= nf ? O23g11 : Zero)});
+            }
+
+      // Fill in the single components and construct the total structure
+      // function. Since the coefficient functions depend on the
+      // component, the latter needs one operand per distribution.
+      std::vector<std::map<int, Operator>> Tot(4);
+      std::map<int, std::vector<ConvolutionMap::rule>> TotRules;
+      for (int k = 1; k <= 6; k++)
+        {
+          // Convolution Basis
+          const DISNCBasis Basis = (fl11 ? DISNCBasis{k, Ch[k-1], Ch11[k-1]} : DISNCBasis{k, Ch[k-1]});
+          FObj.ConvBasis.insert({k, Basis});
+          FObj.C0.insert({k, Set<Operator>{Basis, Cf.at(k)[0]}});
+          FObj.C1.insert({k, Set<Operator>{Basis, Cf.at(k)[1]}});
+          FObj.C2.insert({k, Set<Operator>{Basis, Cf.at(k)[2]}});
+          FObj.C3.insert({k, Set<Operator>{Basis, Cf.at(k)[3]}});
+
+          for (auto const& r : Basis.GetRules())
+            {
+              // Get rid of the distributions to be skipped
+              if (std::find(skip.begin(), skip.end(), r.first) != skip.end())
+                continue;
+
+              TotRules[r.first] = {{r.first, r.first, 1}};
+              for (int i = 0; i < 4; i++)
+                {
+                  Operator c = Zero;
+                  for (auto const& o : r.second)
+                    c += o.coefficient * Cf.at(k)[i].at(o.operand);
+                  const auto it = Tot[i].find(r.first);
+                  if (it == Tot[i].end())
+                    Tot[i].insert({r.first, c});
+                  else
+                    it->second += c;
+                }
+            }
+        }
+      ConvolutionMap TMap{"DISNCBasis_totFONLL"};
+      TMap.SetRules(TotRules);
+      FObj.ConvBasis.insert({0, TMap});
+      FObj.C0.insert({0, Set<Operator>{TMap, Tot[0]}});
+      FObj.C1.insert({0, Set<Operator>{TMap, Tot[1]}});
+      FObj.C2.insert({0, Set<Operator>{TMap, Tot[2]}});
+      FObj.C3.insert({0, Set<Operator>{TMap, Tot[3]}});
+      return FObj;
+    };
+    t.stop();
+
+    return F2Obj;
+  }
+
+  //_____________________________________________________________________________
+  std::function<StructureFunctionObjects(double const&, std::vector<double> const&)> InitializeFLNCObjectsFONLL(Grid                const& g,
+                                                                                                                std::vector<double> const& Masses,
+                                                                                                                std::vector<double> const& Thresholds,
+                                                                                                                double              const& IntEps,
+                                                                                                                int                 const& nxi,
+                                                                                                                double              const& ximin,
+                                                                                                                double              const& ximax,
+                                                                                                                int                 const& intdeg,
+                                                                                                                double              const& lambda,
+                                                                                                                double              const& IModThr,
+                                                                                                                double              const& IModAsy,
+                                                                                                                double              const& DampPow,
+                                                                                                                double              const& xiZMmin,
+                                                                                                                double              const& xiZMmax)
+  {
+    // Make sure that the vector of masses contains all the 6 masses.
+    if (Masses.size() != 6)
+      throw std::runtime_error(error("InitializeFLNCObjectsFONLL", "The vector of masses has to contain exactly 6 ordered masses."));
+
+    // Make sure that the bounds of the transition region are sensible.
+    if (xiZMmin <= 0 || xiZMmax < xiZMmin)
+      throw std::runtime_error(error("InitializeFLNCObjectsFONLL", "The bounds xiZMmin and xiZMmax have to be positive and ordered."));
+
+    // Determine number of massless flavours
+    int nl = 0;
+    for (auto const& m : Masses)
+      if (m < eps8)
+        nl++;
+
+    // Make sure that massless quarks are always active and massive
+    // ones are not.
+    if (NF(eps8, Thresholds) != nl)
+      throw std::runtime_error(error("InitializeFLNCObjectsFONLL", "The number of vanishing thresholds has to match that of vanishing masses."));
+
+    // Initalise DGLAP objects need for scale variations
+    const auto PDFObj = InitializeDglapObjectsQCDOme(g, Masses, Thresholds);
+
+    report("Initializing StructureFunctionObjects for FL NC FONLL with " + std::to_string(nl) + " massless flavours... ");
+    Timer t;
+
+    // ===============================================================
+    // The coefficient functions are defined on grids in x / eta, with
+    // eta depending on the contribution. They are combined on the
+    // grid in x by means of the rescaling constructor of Operator.
+    const Operator Id  {g, Identity{}, IntEps};
+    const Operator Zero{g, Null{},     IntEps};
+
+    // Zero Mass coefficient functions
+    const Operator OL1ns{g, CL1ns{}, IntEps};
+    const Operator OL1g {g, CL1g{},  IntEps};
+    const Operator OL2ps{g, CL2ps{}, IntEps};
+    const Operator OL2g {g, CL2g{},  IntEps};
+    std::map<int, Operator> OL2nsp;
+    for (int nf = nl; nf <= 6; nf++)
+      OL2nsp.insert({nf, Operator{g, CL2nsp{nf}, IntEps}});
+
+    // NNNLO, also with the fl11 contributions separated out, to be used
+    // with their own charges (see Fl11Charges).
+    std::map<int, Operator> OL3nsp;
+    std::map<int, Operator> OL3ps;
+    std::map<int, Operator> OL3g;
+    std::map<int, Operator> OL3nsp0;
+    std::map<int, Operator> OL3ps0;
+    std::map<int, Operator> OL3g0;
+    for (int nf = nl; nf <= 6; nf++)
+      {
+        OL3nsp.insert({nf, Operator{g, CL3nsp{nf}, IntEps}});
+        OL3ps.insert({nf, Operator{g, CL3ps{nf}, IntEps}});
+        OL3g.insert({nf, Operator{g, CL3g{nf}, IntEps}});
+        OL3nsp0.insert({nf, Operator{g, CL3nsp{nf, false}, IntEps}});
+        OL3ps0.insert({nf, Operator{g, CL3ps{nf, false}, IntEps}});
+        OL3g0.insert({nf, Operator{g, CL3g{nf, false}, IntEps}});
+      }
+    const Operator OL3q11{g, CL3q11{}, IntEps};
+    const Operator OL3g11{g, CL3g11{}, IntEps};
+
+    // Massless limit of the gluon-radiation coefficient function
+    const Operator Om0L2nsc{g, Cm0L2nsNC_c{}, IntEps};
+    const Operator Om0L2nsl{g, Cm0L2nsNC_l{}, IntEps};
+
+    // Matching functions
+    const Operator A1hg_l {g, AS1Hg_L{},   IntEps};
+    const Operator A1hh_c {g, AS1HH_0{},   IntEps};
+    const Operator A1hh_l {g, AS1HH_L{},   IntEps};
+    const Operator A2hg_c {g, AS2Hg_0{},   IntEps};
+    const Operator A2hg_l {g, AS2Hg_L{},   IntEps};
+    const Operator A2hg_l2{g, AS2Hg_L2{},  IntEps};
+    const Operator A2hq_c {g, APS2Hq_0{},  IntEps};
+    const Operator A2hq_l {g, APS2Hq_L{},  IntEps};
+    const Operator A2hq_l2{g, APS2Hq_L2{}, IntEps};
+    const Operator A2gg_c {g, AS2ggH_0{},  IntEps};
+    const Operator A2gg_l {g, AS2ggH_L{},  IntEps};
+    const Operator A2gg_l2{g, AS2ggH_L2{}, IntEps};
+    const Operator A2gq_c {g, AS2gqH_0{},  IntEps};
+    const Operator A2gq_l {g, AS2gqH_L{},  IntEps};
+    const Operator A2gq_l2{g, AS2gqH_L2{}, IntEps};
+    std::map<int, std::vector<Operator>> A3hg;
+    std::map<int, std::vector<Operator>> A3hq;
+    for (int nf = nl; nf < 6; nf++)
+      {
+        A3hg.insert({nf, {{g, AS3Hg_0_ome{nf}, IntEps}, {g, AS3Hg_L_ome{nf}, IntEps}, {g, AS3Hg_L2_ome{nf}, IntEps}, {g, AS3Hg_L3_ome{nf}, IntEps}}});
+        A3hq.insert({nf, {{g, APS3Hq_0_ome{nf}, IntEps}, {g, APS3Hq_L_ome{nf}, IntEps}, {g, APS3Hq_L2_ome{nf}, IntEps}, {g, APS3Hq_L3_ome{nf}, IntEps}}});
+      }
+
+    // Splitting functions needed to set the scale of the NNNLO massive
+    // coefficient functions to Q.
+    const Operator p0qq{g, P0ns{}, IntEps};
+    const Operator p0gq{g, P0gq{}, IntEps};
+    std::map<int, Operator> p0qg;
+    std::map<int, Operator> p0gg;
+    std::map<int, Operator> p1gq;
+    std::map<int, Operator> p1gg;
+    for (int nf = nl; nf < 6; nf++)
+      {
+        p0qg.insert({nf, Operator{g, P0qg{nf}, IntEps}});
+        p0gg.insert({nf, Operator{g, P0gg{nf}, IntEps}});
+        p1gq.insert({nf, Operator{g, P1gq{nf}, IntEps}});
+        p1gg.insert({nf, Operator{g, P1gg{nf}, IntEps}});
+      }
+
+    // Pair production, to be computed at x / eta with
+    // eta = 1 / ( 1 + 4 / xi ).
+    // NLO
+    const TabulateObject<Operator> TabOL1g{[=,&g] (double const& xi) -> Operator
+      {
+        const double teta = 1 / ( 1 + 4 / xi );
+        return Operator{g, CmL1gNC{teta}, IntEps};
+      }, nxi, ximin, ximax, intdeg, {}, lambda};
+
+    // NNLO
+    const TabulateObject<Operator> TabOL2ps{[=,&g] (double const& xi) -> Operator
+      {
+        const double teta = 1 / ( 1 + 4 / xi );
+        const Operator OL2psc{g, CmL2psNC{teta}, IntEps};
+        const Operator OL2psl{g, CmL2barpsNC{teta}, IntEps};
+        return OL2psc + log(xi) * OL2psl;
+      }, nxi, ximin, ximax, intdeg, {}, lambda};
+    const TabulateObject<Operator> TabOL2g{[=,&g] (double const& xi) -> Operator
+      {
+        const double teta = 1 / ( 1 + 4 / xi );
+        const Operator OL2gc{g, CmL2gNC{teta}, IntEps};
+        const Operator OL2gl{g, CmL2bargNC{teta}, IntEps};
+        return OL2gc + log(xi) * OL2gl;
+      }, nxi, ximin, ximax, intdeg, {}, lambda};
+
+    // NNNLO (approximated) at the scale of the heavy-quark mass. Since
+    // it is linear in the number of massless flavours, tabulate the
+    // value at nl and the slope.
+    const TabulateObject<Operator> TabOL3ps{[=,&g] (double const& xi) -> Operator
+      {
+        const double teta = 1 / ( 1 + 4 / xi );
+        return Operator{g, CmLa3psNC{nl, teta, IModAsy, DampPow, false}, IntEps};
+      }, nxi, ximin, ximax, intdeg, {}, lambda};
+    const TabulateObject<Operator> TabOL3psnf{[=,&g] (double const& xi) -> Operator
+      {
+        const double teta = 1 / ( 1 + 4 / xi );
+        return Operator{g, CmLa3psNC{nl + 1, teta, IModAsy, DampPow, false}, IntEps} - TabOL3ps.Evaluate(xi);
+      }, nxi, ximin, ximax, intdeg, {}, lambda};
+    const TabulateObject<Operator> TabOL3g{[=,&g] (double const& xi) -> Operator
+      {
+        const double teta = 1 / ( 1 + 4 / xi );
+        return Operator{g, CmLa3gNC{nl, teta, IModThr, IModAsy, DampPow, false}, IntEps};
+      }, nxi, ximin, ximax, intdeg, {}, lambda};
+    const TabulateObject<Operator> TabOL3gnf{[=,&g] (double const& xi) -> Operator
+      {
+        const double teta = 1 / ( 1 + 4 / xi );
+        return Operator{g, CmLa3gNC{nl + 1, teta, IModThr, IModAsy, DampPow, false}, IntEps} - TabOL3g.Evaluate(xi);
+      }, nxi, ximin, ximax, intdeg, {}, lambda};
+
+    // Gluon radiation (no virtual part for FL)
+    const TabulateObject<Operator> TabOL2ns{[=,&g] (double const& xi) -> Operator
+      {
+        const double teta = 1 / ( 1 + 4 / xi );
+        return Operator{g, CmL2nsNC{teta}, IntEps};
+      }, nxi, ximin, ximax, intdeg, {}, lambda};
+
+    // Heavy-quark-initiated channels along with the respective
+    // subtraction terms, to be computed at x / eta with
+    // eta = 2 / ( 1 + kappa ) and kappa = sqrt( 1 + 4 / xi ). The LO
+    // coefficient function is kappaL = 4 / xi / kappa.
+    // NLO
+    const TabulateObject<Operator> TabBL1hh{[=,&g] (double const& xi) -> Operator
+      {
+        const double lxi    = log(xi);
+        const double kappaL = 4 / xi / sqrt( 1 + 4 / xi );
+        return Operator{g, CmL1ns{1, 1, sqrt(xi), 1, 1}, IntEps} - kappaL * ( A1hh_c + lxi * A1hh_l );
+      }, nxi, ximin, ximax, intdeg, {}, lambda};
+    const TabulateObject<Operator> TabBL1hg{[=] (double const& xi) -> Operator
+      {
+        const double kappaL = 4 / xi / sqrt( 1 + 4 / xi );
+        return ( - kappaL * log(xi) ) * A1hg_l;
+      }, nxi, ximin, ximax, intdeg, {}, lambda};
+
+    // NNLO
+    const TabulateObject<Operator> TabBL2hq{[=] (double const& xi) -> Operator
+      {
+        const double lxi    = log(xi);
+        const double lxi2   = lxi * lxi;
+        const double kappaL = 4 / xi / sqrt( 1 + 4 / xi );
+        return ( - kappaL ) * ( A2hq_c + lxi * A2hq_l + lxi2 * A2hq_l2 );
+      }, nxi, ximin, ximax, intdeg, {}, lambda};
+    const TabulateObject<Operator> TabBL2hg{[=,&g] (double const& xi) -> Operator
+      {
+        const double lxi    = log(xi);
+        const double lxi2   = lxi * lxi;
+        const double kappaL = 4 / xi / sqrt( 1 + 4 / xi );
+        const Operator BL1hh = Operator{g, CmL1ns{1, 1, sqrt(xi), 1, 1}, IntEps} - kappaL * ( A1hh_c + lxi * A1hh_l );
+        return ( - lxi ) * ( BL1hh * A1hg_l ) - kappaL * ( A2hg_c + lxi * A2hg_l + lxi2 * ( A2hg_l2 + 4 * TR / 3 * A1hg_l ) );
+      }, nxi, ximin, ximax, intdeg, {}, lambda};
+
+    // Vector of distributions to skip
+    const std::vector<int> skip = {2, 4, 6, 8, 10, 12};
+
+    // Define object of the structure containing the DglapObjects
+    const auto FLObj = [=] (double const& Q, std::vector<double> const& Ch) -> StructureFunctionObjects
+    {
+      // Determine number of active flavours
+      const int nf = NF(Q, Thresholds);
+
+      // fl11 charges, if provided
+      const bool fl11 = (Ch.size() == 30);
+      const std::vector<double> Ch11 = (fl11 ? Fl11Charges(Ch, nf) : std::vector<double>{});
+
+      // Fill in structure function object
+      StructureFunctionObjects FObj;
+      FObj.nf   = nf;
+      FObj.P    = PDFObj.at(nf);
+      FObj.skip = skip;
+
+      // Mass corrections to the NNLO non-singlet coefficient function
+      // due to the radiation of a pair of heavy quarks from a gluon.
+      std::map<int, Operator> GlRad;
+      Operator lNNLOns = OL2nsp.at(nf);
+      for (int h = nl + 1; h <= 6; h++)
+        {
+          const double xi = pow(Q / Masses[h-1], 2);
+          Operator gr = Zero;
+          if (xi >= ximin && xi <= ximax)
+            {
+              const double teta = 1 / ( 1 + 4 / xi );
+              gr += Operator{TabOL2ns.Evaluate(xi), teta};
+
+              // Subtract the massless limit if the heavy quark is
+              // active because already included in the ZM coefficient
+              // function.
+              if (h <= nf)
+                gr -= Om0L2nsc + log(xi) * Om0L2nsl;
+            }
+          lNNLOns += gr;
+          GlRad.insert({h, gr});
+        }
+
+      // Coefficient functions of the single components
+      std::map<int, std::vector<std::map<int, Operator>>> Cf;
+
+      // Light components. The NNNLO corrections are massless.
+      const Operator l3ns = (fl11 ? OL3nsp0 : OL3nsp).at(nf);
+      const Operator l3ps = (fl11 ? OL3ps0 : OL3ps).at(nf);
+      const Operator l3g  = (fl11 ? OL3g0 : OL3g).at(nf);
+      for (int k = 1; k <= nl; k++)
+        Cf.insert({k, {
+            {{DISNCBasis::CNS, Zero},    {DISNCBasis::CS, Zero},                {DISNCBasis::CG, Zero}},
+            {{DISNCBasis::CNS, OL1ns},   {DISNCBasis::CS, OL1ns},               {DISNCBasis::CG, OL1g}},
+            {{DISNCBasis::CNS, lNNLOns}, {DISNCBasis::CS, lNNLOns + 6 * OL2ps}, {DISNCBasis::CG, OL2g}},
+            {{DISNCBasis::CNS, l3ns},    {DISNCBasis::CS, l3ns + 6 * l3ps},     {DISNCBasis::CG, l3g}}
+          }});
+
+      // Heavy components
+      for (int k = nl + 1; k <= 6; k++)
+        {
+          // Compute value of xi and check whether it is within the
+          // allowed interpolation range.
+          const double xi  = pow(Q / Masses[k-1], 2);
+          const bool  xiin = xi >= ximin && xi <= ximax;
+
+          // Quark- (ns), other-quark- (ps), and gluon-initiated (g)
+          // coefficient functions. The quark-initiated channel is
+          // massless at NNLO, except for the gluon-radiation
+          // corrections due to the other heavy quarks, and at NNNLO. It
+          // is absent if the quark is not active.
+          Operator O0ns = Zero;
+          Operator O1ns = Zero;
+          Operator O1g  = Zero;
+          Operator O2ns = Zero;
+          Operator O2ps = Zero;
+          Operator O2g  = Zero;
+          Operator O3ns = Zero;
+          Operator O3ps = Zero;
+          Operator O3g  = Zero;
+          if (xiin)
+            {
+              const double teta = 1 / ( 1 + 4 / xi );
+              O1g  += Operator{TabOL1g.Evaluate(xi),  teta};
+              O2ps += Operator{TabOL2ps.Evaluate(xi), teta};
+              O2g  += Operator{TabOL2g.Evaluate(xi),  teta};
+
+              // NNNLO massive coefficient functions at the scale Q. The
+              // other active heavy quarks are treated as massless.
+              const int      nfl   = (k <= nf ? nf - 1 : nf);
+              const double   lxi   = log(xi);
+              const double   lxi2  = lxi * lxi;
+              const double   beta0 = beta0qcd(nfl);
+              const double   beta1 = beta1qcd(nfl);
+              const Operator C1g   = TabOL1g.Evaluate(xi);
+              const Operator C2ps  = TabOL2ps.Evaluate(xi);
+              const Operator C2g   = TabOL2g.Evaluate(xi);
+              const Operator C1gp0gg = C1g * p0gg.at(nfl);
+              const Operator C1gp0gq = C1g * p0gq;
+              const Operator C3ps  = TabOL3ps.Evaluate(xi) + ( nfl - nl ) * TabOL3psnf.Evaluate(xi)
+                                     - lxi * ( C1g * p1gq.at(nfl) + C2g * p0gq + C2ps * p0qq - 2 * beta0 * C2ps )
+                                     - lxi2 / 2 * ( C1gp0gg * p0gq + C1gp0gq * p0qq - 3 * beta0 * C1gp0gq );
+              const Operator C3g   = TabOL3g.Evaluate(xi) + ( nfl - nl ) * TabOL3gnf.Evaluate(xi)
+                                     - lxi * ( C1g * p1gg.at(nfl) - beta1 * C1g + C2ps * p0qg.at(nfl) + C2g * p0gg.at(nfl) - 2 * beta0 * C2g )
+                                     - lxi2 / 2 * ( C1gp0gg * p0gg.at(nfl) + C1gp0gq * p0qg.at(nfl) - 3 * beta0 * C1gp0gg + 2 * pow(beta0, 2) * C1g );
+              O3ps += Operator{C3ps, teta};
+              O3g  += Operator{C3g,  teta};
+              if (k <= nf)
+                {
+                  const double kappa = sqrt( 1 + 4 / xi );
+                  const double heta  = 2 / ( 1 + kappa );
+                  O0ns += ( heta * 4 / xi / kappa ) * Operator{Id, heta};
+                  O1ns += heta * Operator{TabBL1hh.Evaluate(xi), heta};
+                  O1g  += heta * Operator{TabBL1hg.Evaluate(xi), heta};
+                  O2ps += heta * Operator{TabBL2hq.Evaluate(xi), heta};
+                  O2g  += heta * Operator{TabBL2hg.Evaluate(xi), heta};
+                  O2ns += lNNLOns - GlRad.at(k) + OL2ps;
+
+                  // Matching at NNNLO
+                  const double   lxi3   = lxi * lxi2;
+                  const double   kappaL = 4 / xi / kappa;
+                  const double   M1     = 4 * TR * lxi / 3;
+                  const double   M2     = M1 * M1 + 38 * lxi / 3 + 14. / 3;
+                  const Operator A1hg   = lxi * A1hg_l;
+                  const Operator A2hg   = A2hg_c + lxi * A2hg_l + lxi2 * A2hg_l2;
+                  const Operator A2hq   = A2hq_c + lxi * A2hq_l + lxi2 * A2hq_l2;
+                  const Operator A2gg   = A2gg_c + lxi * A2gg_l + lxi2 * A2gg_l2;
+                  const Operator A2gq   = A2gq_c + lxi * A2gq_l + lxi2 * A2gq_l2;
+                  const Operator Ah2hg  = A2hg + M1 * A1hg;
+                  const Operator Ah3hg  = A3hg.at(nfl)[0] + lxi * A3hg.at(nfl)[1] + lxi2 * A3hg.at(nfl)[2] + lxi3 * A3hg.at(nfl)[3]
+                                          + M1 * Ah2hg - A1hg * A2gg;
+                  const Operator Ah3hq  = A3hq.at(nfl)[0] + lxi * A3hq.at(nfl)[1] + lxi2 * A3hq.at(nfl)[2] + lxi3 * A3hq.at(nfl)[3]
+                                          - A1hg * A2gq;
+                  const Operator B1hh   = TabBL1hh.Evaluate(xi);
+                  O3ps -= Operator{2 * M1 * C2ps + C1g * A2gq, teta} + heta * Operator{B1hh * A2hq + kappaL * Ah3hq, heta};
+                  O3g  -= Operator{M1 * C2g + ( M2 - 2 * M1 * M1 ) * C1g + C1g * A2gg, teta} + heta * Operator{B1hh * Ah2hg + kappaL * Ah3hg, heta}
+                          + ( OL2nsp.at(nf) + OL2ps ) * A1hg;
+
+                  // The fl11 contributions are only known in the massless limit
+                  O3ps += l3ps - OL3ps0.at(nf);
+                  O3g  += l3g  - OL3g0.at(nf);
+                  O3ns += l3ns + l3ps;
+
+                  // Smooth transition of the NNNLO corrections to the
+                  // massless limit, approached too slowly by the
+                  // approximated coefficient functions.
+                  const double tzm = log(xi / xiZMmin) / log(xiZMmax / xiZMmin);
+                  const double wzm = (xi <= xiZMmin ? 1 : (xi >= xiZMmax ? 0 : 1 - tzm * tzm * ( 3 - 2 * tzm )));
+                  O3ps = wzm * O3ps + ( 1 - wzm ) * l3ps;
+                  O3g  = wzm * O3g  + ( 1 - wzm ) * l3g;
+                }
+            }
+          else if (k <= nf)
+            {
+              O1ns += OL1ns;
+              O1g  += OL1g;
+              O2ns += lNNLOns - GlRad.at(k) + OL2ps;
+              O2ps += OL2ps;
+              O2g  += OL2g;
+              O3ns += l3ns + l3ps;
+              O3ps += l3ps;
+              O3g  += l3g;
+            }
+
+          // The singlet operand multiplies the sum over all quarks. The
+          // non-singlet one has to compensate for the contribution of
+          // the quark k.
+          const Operator O2nsk = (k <= nf ? O2ns - O2ps : Zero);
+          const Operator O3nsk = (k <= nf ? O3ns - O3ps : Zero);
+          Cf.insert({k, {
+              {{DISNCBasis::CNS, O0ns},  {DISNCBasis::CS, O0ns},             {DISNCBasis::CG, Zero}},
+              {{DISNCBasis::CNS, O1ns},  {DISNCBasis::CS, O1ns},             {DISNCBasis::CG, O1g}},
+              {{DISNCBasis::CNS, O2nsk}, {DISNCBasis::CS, O2nsk + 6 * O2ps}, {DISNCBasis::CG, O2g}},
+              {{DISNCBasis::CNS, O3nsk}, {DISNCBasis::CS, O3nsk + 6 * O3ps}, {DISNCBasis::CG, O3g}}
+            }});
+        }
+
+      // fl11 operands. They vanish below O(as^3) and for inactive quarks.
+      if (fl11)
+        for (auto& c : Cf)
+          for (int i = 0; i < 4; i++)
+            {
+              c.second[i].insert({DISNCBasis::CQ11, (i == 3 && c.first <= nf ? OL3q11 : Zero)});
+              c.second[i].insert({DISNCBasis::CG11, (i == 3 && c.first <= nf ? OL3g11 : Zero)});
+            }
+
+      // Fill in the single components and construct the total structure
+      // function. Since the coefficient functions depend on the
+      // component, the latter needs one operand per distribution.
+      std::vector<std::map<int, Operator>> Tot(4);
+      std::map<int, std::vector<ConvolutionMap::rule>> TotRules;
+      for (int k = 1; k <= 6; k++)
+        {
+          // Convolution Basis
+          const DISNCBasis Basis = (fl11 ? DISNCBasis{k, Ch[k-1], Ch11[k-1]} : DISNCBasis{k, Ch[k-1]});
+          FObj.ConvBasis.insert({k, Basis});
+          FObj.C0.insert({k, Set<Operator>{Basis, Cf.at(k)[0]}});
+          FObj.C1.insert({k, Set<Operator>{Basis, Cf.at(k)[1]}});
+          FObj.C2.insert({k, Set<Operator>{Basis, Cf.at(k)[2]}});
+          FObj.C3.insert({k, Set<Operator>{Basis, Cf.at(k)[3]}});
+
+          for (auto const& r : Basis.GetRules())
+            {
+              // Get rid of the distributions to be skipped
+              if (std::find(skip.begin(), skip.end(), r.first) != skip.end())
+                continue;
+
+              TotRules[r.first] = {{r.first, r.first, 1}};
+              for (int i = 0; i < 4; i++)
+                {
+                  Operator c = Zero;
+                  for (auto const& o : r.second)
+                    c += o.coefficient * Cf.at(k)[i].at(o.operand);
+                  const auto it = Tot[i].find(r.first);
+                  if (it == Tot[i].end())
+                    Tot[i].insert({r.first, c});
+                  else
+                    it->second += c;
+                }
+            }
+        }
+      ConvolutionMap TMap{"DISNCBasis_totFONLL"};
+      TMap.SetRules(TotRules);
+      FObj.ConvBasis.insert({0, TMap});
+      FObj.C0.insert({0, Set<Operator>{TMap, Tot[0]}});
+      FObj.C1.insert({0, Set<Operator>{TMap, Tot[1]}});
+      FObj.C2.insert({0, Set<Operator>{TMap, Tot[2]}});
+      FObj.C3.insert({0, Set<Operator>{TMap, Tot[3]}});
       return FObj;
     };
     t.stop();

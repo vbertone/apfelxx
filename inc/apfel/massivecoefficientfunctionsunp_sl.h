@@ -624,6 +624,11 @@ namespace apfel
    * @brief O(&alpha;<SUB>s</SUB>) non-singlet coefficient function
    * for F2. The relevant function is in Eq. (C4) of
    * https://arxiv.org/pdf/hep-ph/9805233.pdf.
+   * @note This function is to be convoluted between x / &eta; and 1,
+   * with &eta; = 2Q<SUP>2</SUP> / ( Q<SUP>2</SUP> +
+   * m<SUB>2</SUB><SUP>2</SUP> - m<SUB>1</SUB><SUP>2</SUP> +
+   * &Delta; ), and multiplied by &eta;. This has to be done by means
+   * of the rescaling constructor of the Operator class.
    */
   class Cm21ns: public Expression
   {
@@ -688,6 +693,7 @@ namespace apfel
    * @brief O(&alpha;<SUB>s</SUB>) non-singlet coefficient function
    * for FL = F2 - 2xF1. The relevant function is in Eq. (C4) of
    * https://arxiv.org/pdf/hep-ph/9805233.pdf.
+   * @note The same comment on the rescaling made for Cm21ns applies.
    */
   class CmL1ns: public Expression
   {

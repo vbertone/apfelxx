@@ -462,6 +462,108 @@ namespace apfel
                                                                                                                       double              const& ximax  = 10000,
                                                                                                                       int                 const& intdeg = 3,
                                                                                                                       double              const& lambda = 0.0005);
+
+  /**
+   * @brief The InitializeF2NCObjectsFONLL precomputes the
+   * perturbative coefficients of coefficient functions for NC F2 in
+   * the FONLL scheme up to NNNLO and store them in the
+   * 'StructureFunctionObjects' structure. The heavy-quark masses are
+   * retained both below and above the respective thresholds, and
+   * heavy-quark-initiated contributions are included. See Sect. 4 of
+   * docs/latex/pdf/StructureFunctions.pdf.
+   * @param g: the x-space grid
+   * @param Masses: the heavy quark masses
+   * @param Thresholds: the scales at which the heavy quarks become active
+   * @param IntEps: the integration accuracy (default: 10<SUP>-5</SUP>})
+   * @param nxi: the number of nodes of the grid in &xi; = Q<SUP>2</SUP>/M<SUP>2</SUP> (default: 150)
+   * @param ximin: the lower bound of the grid in &xi; (default: 0.05)
+   * @param ximax: the upper bound of the grid in &xi; (default: 10000)
+   * @param intdeg: the interpolation degree on the grid in &xi; (default: 3)
+   * @param lambda: the value of the parameter in the function ln(ln(&xi;/&Lambda;<SUP>2</SUP>)) used for the tabulation (default: 0.0005)
+   * @param IModThr: parameter of the threshold part of the approximated N3LO coefficient functions (default: zero)
+   * @param IModAsy: parameter of the asymptotic part of the approximated N3LO coefficient functions (default: zero)
+   * @param DampPow: power of the damping factor of the approximated N3LO coefficient functions (default: one)
+   * @param xiZMmin: the value of &xi; above which the NNNLO corrections of the active heavy quarks start moving to their massless limit (default: 100)
+   * @param xiZMmax: the value of &xi; above which these corrections are massless (default: 1000)
+   * @return A StructureFunctionObjects-valued function
+   * @note PDFs and strong coupling are to be evolved using the same
+   * masses and thresholds. Contrary to the massive scheme, the heavy
+   * components are functions of x, i.e. no rescaling is
+   * needed. Outside the grid in &xi;, active quarks are treated as
+   * massless while the contribution of the inactive ones is set to
+   * zero. At NNNLO, the light components are massless, while each heavy
+   * component is computed treating the other active quarks as massless
+   * and using the approximated massive coefficient functions. Since
+   * these approach their massless limit slowly, for active quarks they
+   * are smoothly replaced by the massless ones between xiZMmin and
+   * xiZMmax. To disable the replacement, set both parameters to a value
+   * larger than ximax. PDFs have to be evolved at NNNLO accordingly.
+   */
+  std::function<StructureFunctionObjects(double const&, std::vector<double> const&)> InitializeF2NCObjectsFONLL(Grid                const& g,
+                                                                                                                std::vector<double> const& Masses,
+                                                                                                                std::vector<double> const& Thresholds,
+                                                                                                                double              const& IntEps = 1e-5,
+                                                                                                                int                 const& nxi    = 150,
+                                                                                                                double              const& ximin  = 0.05,
+                                                                                                                double              const& ximax  = 10000,
+                                                                                                                int                 const& intdeg = 3,
+                                                                                                                double              const& lambda = 0.0005,
+                                                                                                                double              const& IModThr = 0,
+                                                                                                                double              const& IModAsy = 0,
+                                                                                                                double              const& DampPow = 1,
+                                                                                                                double              const& xiZMmin = 100,
+                                                                                                                double              const& xiZMmax = 1000);
+
+  /**
+   * @brief The InitializeFLNCObjectsFONLL precomputes the
+   * perturbative coefficients of coefficient functions for NC FL in
+   * the FONLL scheme up to NNNLO and store them in the
+   * 'StructureFunctionObjects' structure. The heavy-quark masses are
+   * retained both below and above the respective thresholds, and
+   * heavy-quark-initiated contributions are included. See Sect. 4 of
+   * docs/latex/pdf/StructureFunctions.pdf.
+   * @param g: the x-space grid
+   * @param Masses: the heavy quark masses
+   * @param Thresholds: the scales at which the heavy quarks become active
+   * @param IntEps: the integration accuracy (default: 10<SUP>-5</SUP>})
+   * @param nxi: the number of nodes of the grid in &xi; = Q<SUP>2</SUP>/M<SUP>2</SUP> (default: 150)
+   * @param ximin: the lower bound of the grid in &xi; (default: 0.05)
+   * @param ximax: the upper bound of the grid in &xi; (default: 10000)
+   * @param intdeg: the interpolation degree on the grid in &xi; (default: 3)
+   * @param lambda: the value of the parameter in the function ln(ln(&xi;/&Lambda;<SUP>2</SUP>)) used for the tabulation (default: 0.0005)
+   * @param IModThr: parameter of the threshold part of the approximated N3LO coefficient functions (default: zero)
+   * @param IModAsy: parameter of the asymptotic part of the approximated N3LO coefficient functions (default: zero)
+   * @param DampPow: power of the damping factor of the approximated N3LO coefficient functions (default: one)
+   * @param xiZMmin: the value of &xi; above which the NNNLO corrections of the active heavy quarks start moving to their massless limit (default: 1000)
+   * @param xiZMmax: the value of &xi; above which these corrections are massless (default: 10000)
+   * @return A StructureFunctionObjects-valued function
+   * @note PDFs and strong coupling are to be evolved using the same
+   * masses and thresholds. Contrary to the massive scheme, the heavy
+   * components are functions of x, i.e. no rescaling is
+   * needed. Outside the grid in &xi;, active quarks are treated as
+   * massless while the contribution of the inactive ones is set to
+   * zero. At NNNLO, the light components are massless, while each heavy
+   * component is computed treating the other active quarks as massless
+   * and using the approximated massive coefficient functions. Since
+   * these approach their massless limit slowly, for active quarks they
+   * are smoothly replaced by the massless ones between xiZMmin and
+   * xiZMmax. To disable the replacement, set both parameters to a value
+   * larger than ximax. PDFs have to be evolved at NNNLO accordingly.
+   */
+  std::function<StructureFunctionObjects(double const&, std::vector<double> const&)> InitializeFLNCObjectsFONLL(Grid                const& g,
+                                                                                                                std::vector<double> const& Masses,
+                                                                                                                std::vector<double> const& Thresholds,
+                                                                                                                double              const& IntEps = 1e-5,
+                                                                                                                int                 const& nxi    = 150,
+                                                                                                                double              const& ximin  = 0.05,
+                                                                                                                double              const& ximax  = 10000,
+                                                                                                                int                 const& intdeg = 3,
+                                                                                                                double              const& lambda = 0.0005,
+                                                                                                                double              const& IModThr = 0,
+                                                                                                                double              const& IModAsy = 0,
+                                                                                                                double              const& DampPow = 1,
+                                                                                                                double              const& xiZMmin = 1000,
+                                                                                                                double              const& xiZMmax = 10000);
   ///@}
 
   /**
