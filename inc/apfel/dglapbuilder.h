@@ -552,6 +552,20 @@ namespace apfel
    */
   ///@{
   /**
+   * @brief The MatchingConditions function constructs a function of
+   * whether the matching is to be done upwards or downwards and the
+   * number of active flavours that returns the full set of matching
+   * functions.
+   * @param DglapObj: structure with the coefficients of the perturbative objects
+   * @param PerturbativeOrder: the perturbative order of the evolution
+   * @param AlphasTh: the values of the strong coupling below and above threshold
+   * @return A standard function returning a set of operators.
+   */
+  std::function<Set<Operator>(bool const&, int const&)> MatchingConditions(std::map<int, DglapObjects>              const& DglapObj,
+                                                                           int                                      const& PerturbativeOrder,
+                                                                           std::map<int, std::pair<double, double>> const& AlphasTh);
+
+  /**
    * @brief The BuildDglap function builds the actual dglap object
    * that performs the DGLAP evolution for distributions.
    * @param DglapObj: structure with the coefficients of the perturbative objects

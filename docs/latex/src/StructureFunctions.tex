@@ -897,6 +897,22 @@ $B$, and not $C$, Eq.~(\ref{eq:BM0equalsCZM}) ensures that no
 logarithm of the neglected masses is left uncancelled and that $F^{\rm
   FONLL}$ tends to $F^{\rm ZM}$ for $Q\gg m_h$.
 
+We have checked Eq.~(\ref{eq:BM0equalsCZM}) numerically for $F_2$ and
+$F_L$ in the presence of a single heavy quark, by comparing the
+coefficient functions $C_j^{\rm M0}$ to the convolution of $C_i^{\rm
+  ZM}$ with the matching functions $A_{ij}$ in
+Eq.~(\ref{eq:matchingconditions}) order by order in $a_s$. The
+equality is fulfilled whenever $C_j^{\rm M0}$ is available. For gluon
+and light-quark initiated channels, this is the case up to
+$\mathcal{O}(\alpha_s^3)$ for the heavy-quark component of the
+structure functions and up to $\mathcal{O}(\alpha_s^2)$ for the light
+ones, while for heavy-quark initiated channels it is only the case up
+to $\mathcal{O}(\alpha_s)$. The residual differences, that only appear
+from $\mathcal{O}(\alpha_s^2)$ on, are typically at the permille level
+and always below one percent, compatible with the accuracy of the
+parameterisations being used. Beyond these orders,
+Eq.~(\ref{eq:BM0equalsCZM}) is assumed to hold.
+
 \subsection{Neutral-current case}
 
 In this section, we address the specific implementation of the FONLL
@@ -1225,7 +1241,10 @@ active, its mass is not involved in the matching. Therefore, one
 simply has $B_{h,g}^{{\rm FONLL},(k)}=C_{h,g}^{{\rm M},(k)}$ and
 $B_{hj,\rm PS}^{{\rm FONLL},(k)}=C_{h,\rm PS}^{{\rm M},(k)}$, computed
 with $n_f$ massless flavours, while the last term is absent unless the
-quark $h$ has an intrinsic component.
+quark $h$ has an intrinsic component. In this case, $B_{hh}^{{\rm
+    FONLL},(k)}=C_{h,\rm PS}^{{\rm M},(k)}+C_{h,+}^{{\rm M},(k)}$, where we
+set to zero the unknown $C_{h,+}^{{\rm M},(2)}$ and $C_{h,+}^{{\rm
+    M},(3)}$.
 
 In {\tt APFEL++}, $C_{h,g}^{{\rm M},(3)}$ and $C_{h,\rm PS}^{{\rm
     M},(3)}$ are implemented in the approximation of the {\tt ADANI}
@@ -1521,6 +1540,139 @@ $w_\gamma(x_\beta/\eta)=w_{\gamma-\beta}(x_0/\eta)$. Therefore, the
 symmetry $C_{j,\beta\alpha}^{{\rm FONLL},(k)}=C_{j,0(\alpha-\beta)}^{{\rm
     FONLL},(k)}$ holds also for $\eta\neq 1$, which allows us to save
 only the first line of these matrices.
+
+\subsection{Continuity at the heavy-quark thresholds}
+
+At the scale $\mu_h$ at which the heavy quark $h$ becomes active, the
+number of active flavours in PDFs, strong coupling, and coefficient
+functions changes from $h-1$ to $h$. As a consequence, the FONLL
+structure functions are discontinuous at $Q=\mu_h$. In order to see
+where this discontinuity originates from, let us write
+Eq.~(\ref{eq:FONLLisM}) as:
+\begin{equation}
+  F^{\rm FONLL}(x,Q)=x\,\mathcal{B}_j^{(n_f)}(Q)\otimes f_j^{(n_f)}(Q)\,,\qquad \mathcal{B}_j^{(n_f)}(Q)=\sum_{k=0}^3\left[a_s^{(n_f)}(Q)\right]^kB_j^{{\rm M},(k)}\,.
+\label{eq:FONLLfullB}
+\end{equation}
+We also denote by $\mathbf{A}_h$ the full matching matrix in the
+second line of Eq.~(\ref{eq:matchingconditions}) computed at
+$Q=\mu_h$, such that $f_i^{(h)}(\mu_h)=\mathbf{A}_{h,ij}\otimes
+f_j^{(h-1)}(\mu_h)$. Since the indices $i$ and $j$ run over all
+partons, including the heavy quark $h$ also below its threshold,
+$\mathbf{A}_h$ is a square matrix. The structure functions are
+continuous at $\mu_h$ for any set of PDFs if:
+\begin{equation}
+  \mathcal{B}_j^{(h)}(\mu_h) = \mathcal{B}_i^{(h-1)}(\mu_h)\otimes \mathbf{A}_{h,ij}^{-1}\,.
+\label{eq:ContinuityCondition}
+\end{equation}
+However, the coefficient functions $B_j^{{\rm M},(k)}$ are obtained
+using the perturbative expansion of $\mathbf{A}_h^{-1}$ in
+Eq.~(\ref{eq:matchingconditionsinverted}), and part of their mass
+corrections is neglected. Therefore,
+Eq.~(\ref{eq:ContinuityCondition}) is only fulfilled up to terms
+beyond the nominal accuracy, which are responsible for the
+discontinuity.
+
+Continuity can be enforced by adding these terms back above
+$\mu_h$. For $\mu_h\leq Q<\mu_{h+1}$, we define:
+\begin{equation}
+  \overline{\mathcal{B}}_j^{(h)}(Q) = \mathcal{B}_j^{(h)}(Q)+\frac{\mu_h^2}{Q^2}\left[\overline{\mathcal{B}}_i^{(h-1)}(\mu_h)\otimes \mathbf{A}_{h,ij}^{-1}-\mathcal{B}_j^{(h)}(\mu_h)\right]\,,
+\label{eq:ContinuousB}
+\end{equation}
+starting from
+$\overline{\mathcal{B}}_j^{(n_l)}(Q)=\mathcal{B}_j^{(n_l)}(Q)$, and
+compute the structure functions as:
+\begin{equation}
+  \overline{F}^{\rm FONLL}(x,Q)=x\,\overline{\mathcal{B}}_j^{(n_f)}(Q)\otimes f_j^{(n_f)}(Q)\,.
+\label{eq:ContinuousFONLL}
+\end{equation}
+At $Q=\mu_h$, $\mathcal{B}_j^{(h)}$ cancels in
+Eq.~(\ref{eq:ContinuousB}) and $\overline{F}^{\rm FONLL}$ is equal to
+the structure function with $h-1$ active flavours. For this to be
+exact, $\mathbf{A}_h^{-1}$ has to be the full inverse of
+$\mathbf{A}_h$, and not its perturbative expansion, and the PDFs have
+to be matched using the same $\mathbf{A}_h$. If the heavy
+quark $h$ is generated perturbatively, the term in square brackets
+does not spoil the nominal accuracy up to NNLO. At N$^3$LO, it
+contains terms of $\mathcal{O}(\alpha_s^3)$ because part of the mass
+corrections is neglected and because $C_{h,+}^{{\rm M},(2)}$ is set to
+zero below $\mu_h$. For the latter reason, from NNLO on it contains
+terms of $\mathcal{O}(\alpha_s^2)$ proportional to the intrinsic
+component. In all cases, it is suppressed by a power of $Q^2$, as mass
+corrections are, so that
+$\overline{F}^{\rm FONLL}$ still tends to $F^{\rm ZM}$ for $Q\gg
+m_h$. We note that the derivative of $\overline{F}^{\rm FONLL}$ with
+respect to $Q$ remains discontinuous at $\mu_h$.
+
+The computation of $\mathbf{A}_h^{-1}$ requires some care. On the
+grid, convolution operators can be inverted exactly. In addition, in
+the QCD evolution basis $\mathbf{A}_h$ is diagonal except for the
+block that couples gluon, $\Sigma$, and $T_{h^2-1}$, whose inverse
+follows from that of its determinant. However, if $\mathbf{A}_{h,hh}$
+is truncated at $\mathcal{O}(\alpha_s)$, that is
+$\mathbf{A}_{h,hh}=\delta(1-w)+a_sA_{hh}^{(1)}$ with $a_s\equiv
+a_s^{(h)}(\mu_h)$, its inverse is ill-behaved. The reason is that, for
+$\mu_h\geq m_h$, the Mellin moments of $A_{hh}^{(1)}$ are negative and
+behave like $-\ln^2N$ for large $N$, so that the moments of
+$\mathbf{A}_{h,hh}$ vanish at some $N$. As a consequence, the inverse
+grows like a large power of $1/x$. This is an artefact of the
+truncation because these logarithms, due to the emission of soft
+gluons, exponentiate at all orders. We then define
+$\mathbf{A}_{h,hh}$ through its inverse and modify
+$\mathbf{A}_{h,gh}$ accordingly:
+\begin{equation}
+  \begin{array}{rcl}
+    \displaystyle \mathbf{A}_{h,hh} &=& \displaystyle \left[\delta(1-w)-a_sA_{hh}^{(1)}\right]^{-1}=\delta(1-w)+a_sA_{hh}^{(1)}+a_s^2A_{hh}^{(1)}\otimes A_{hh}^{(1)}+\mathcal{O}(\alpha_s^3)\,,\\
+\\
+    \displaystyle \mathbf{A}_{h,gh} &=& \displaystyle a_sA_{gh}^{(1)}\otimes\mathbf{A}_{h,hh}=a_sA_{gh}^{(1)}+a_s^2A_{gh}^{(1)}\otimes A_{hh}^{(1)}+\mathcal{O}(\alpha_s^3)\,.
+  \end{array}
+\label{eq:AhhDefinition}
+\end{equation}
+The moments of the term in square brackets are larger than one and
+thus never vanish. The second equality guarantees that momentum is
+conserved. Indeed, the second moments of $A_{hh}^{(1)}$ and
+$A_{gh}^{(1)}$ are opposite, so that those of $\mathbf{A}_{h,hh}$ and
+$\mathbf{A}_{h,gh}$ add up to one. This would not be the case if only
+$\mathbf{A}_{h,hh}$ were modified.
+Eq.~(\ref{eq:AhhDefinition}) is equivalent to setting
+$A_{hh}^{(2)}=A_{hh}^{(1)}\otimes A_{hh}^{(1)}$ and
+$A_{gh}^{(2)}=A_{gh}^{(1)}\otimes A_{hh}^{(1)}$, and similarly at
+higher orders. These are not the actual corrections to $A_{hh}$ and
+$A_{gh}$, which we do not include, but Eq.~(\ref{eq:AhhDefinition}) is
+correct to $\mathcal{O}(\alpha_s)$, exactly like the truncated
+expressions. If $A_{hh}^{(2)}$ and $A_{gh}^{(2)}$ are included, the
+term $-a_s^2(A_{hh}^{(2)}-A_{hh}^{(1)}\otimes A_{hh}^{(1)})$ has to be
+added in the square brackets and the term
+$a_s^2(A_{gh}^{(2)}-A_{gh}^{(1)}\otimes A_{hh}^{(1)})$ to
+$a_sA_{gh}^{(1)}$ in the second equality. Importantly,
+Eq.~(\ref{eq:AhhDefinition}) has to be used also in the evolution of
+the PDFs. Since both $\mathbf{A}_{h,hh}$ and $\mathbf{A}_{h,gh}$
+multiply $f_h^{(h-1)}$, it only affects the intrinsic component of the
+heavy quark $h$, while the PDFs above $\mu_h$ are unchanged if $h$ is
+generated perturbatively.
+
+The term in square brackets in Eq.~(\ref{eq:ContinuousB}) depends
+neither on the PDFs nor on $Q$. For given values of the strong
+coupling and of the heavy-quark masses, it can thus be precomputed
+along with the coefficient functions, and
+Eq.~(\ref{eq:ContinuousFONLL}) only requires the PDFs at the scale
+$Q$. The procedure applies to each of the components $F_l$ and $F_h$,
+as well as to their sum. In {\tt APFEL++}, it is implemented in the
+function {\tt EnforceThresholdContinuity}.
+
+Eq.~(\ref{eq:ContinuousB}) assumes $\mu_R=\mu_F=Q$. If the
+factorisation scale is varied, $\mu_F=\xi_FQ$, the number of active
+flavours of the PDFs changes at $Q=\mu_h/\xi_F$. The same has to happen
+in the coefficient functions, whose thresholds are thus set to
+$\mu_h/\xi_F$. The latter also replaces $\mu_h$ in the prefactor and in
+the argument of the functions $\mathcal{B}$ in
+Eq.~(\ref{eq:ContinuousB}), which have to include the scale-variation
+terms of Eq.~(\ref{NonZeroScalestRtF}), while $\mathbf{A}_h$ is still
+computed at $\mu_F=\mu_h$. If the renormalisation scale is varied
+differently, $\mu_R=\xi_RQ$ with $\xi_R\neq\xi_F$, also the number of
+active flavours of the coupling $\alpha_s(\mu_R)$ that multiplies the
+coefficient functions has to change at $Q=\mu_h/\xi_F$, that is at
+$\mu_R=\xi_R\mu_h/\xi_F$ rather than at $\mu_R=\mu_h$. The coupling used
+in the evolution of the PDFs and in $\mathbf{A}_h$ is instead unchanged.
 
 \section{Renormalisation and factorisation scale variations}
 

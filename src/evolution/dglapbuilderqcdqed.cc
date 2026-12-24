@@ -183,6 +183,25 @@ namespace apfel
         Match10.insert({nt, OM});
       }
 
+    // Argument X = AS1HH of the inverse in the heavy-quark-initiated
+    // elements of the forward matching, A_HH = 1 / ( 1 - as * X ) and
+    // A_gH = as * AS1gH * A_HH. It is labelled with order {-1, 0}.
+    std::map<int, std::map<int, Operator>> Matchm10;
+    for (int nt = nti; nt <= ntf; nt++)
+      {
+        const Operator AS1HH = AS1HH0 + LogKth[nt] * AS1HHL;
+        std::map<int, Operator> OM;
+        if (Species.at(nt) == PartonSpecies::DOWNTYPEQUARK || Species.at(nt) == PartonSpecies::UPTYPEQUARK)
+          {
+            OM.insert({MatchingBasisQCDQED::KXX, AS1HH});
+            OM.insert({MatchingBasisQCDQED::KgQ, AS1HH});
+          }
+        // Insert Zero in the remaining slots
+        for (int i = MatchingBasisQCDQED::ONE; i <= MatchingBasisQCDQED::KNSsqm; i++)
+          OM.insert({i, Zero});
+        Matchm10.insert({nt, OM});
+      }
+
     // ===============================================================
     // O(a) matching conditions
     std::map<int, std::map<int, Operator>> Match01;
@@ -386,7 +405,8 @@ namespace apfel
       }
 
     // ===============================================================
-    // O(as^2) matching conditions for backward evolution
+    // O(as^2) matching conditions for backward evolution. The O(as^2)
+    // terms of A_HH and A_gH are subtracted.
     std::map<int, std::map<int, Operator>> Matchm20;
     for (int nt = nti; nt <= ntf; nt++)
       {
@@ -398,13 +418,15 @@ namespace apfel
         const Operator AS1ggH2 = AS1ggH * AS1ggH + AS1gH * AS1Hg;
         const Operator AS1gH2  = AS1ggH * AS1gH  + AS1gH * AS1HH;
         const Operator AS1HH2  = AS1Hg  * AS1gH  + AS1HH * AS1HH;
+        const Operator AS2gH   = AS1gH  * AS1HH;
+        const Operator AS2HH   = AS1HH  * AS1HH;
         std::map<int, Operator> OM;
         if (Species.at(nt) == PartonSpecies::DOWNTYPEQUARK || Species.at(nt) == PartonSpecies::UPTYPEQUARK)
           {
             OM.insert({MatchingBasisQCDQED::Kgg, AS1ggH2});
-            OM.insert({MatchingBasisQCDQED::KgQ, AS1gH2});
+            OM.insert({MatchingBasisQCDQED::KgQ, AS1gH2 - AS2gH});
             OM.insert({MatchingBasisQCDQED::KQg, AS1Hg2});
-            OM.insert({MatchingBasisQCDQED::KXX, AS1HH2});
+            OM.insert({MatchingBasisQCDQED::KXX, AS1HH2 - AS2HH});
           }
         // Insert Zero in the remaining slots
         for (int i = MatchingBasisQCDQED::ONE; i <= MatchingBasisQCDQED::KNSsqm; i++)
@@ -503,8 +525,8 @@ namespace apfel
             const Operator AS2ggH  = AS2ggH0 + lnk * AS2ggHL + lnk2 * AS2ggHL2;
             const Operator AS2gqH  = AS2gqH0 + lnk * AS2gqHL + lnk2 * AS2gqHL2;
             const Operator APS2Hq  = APS2Hq0 + lnk * APS2HqL + lnk2 * APS2HqL2;
-            const Operator AS2gH   = Zero;
-            const Operator AS2HH   = Zero;
+            const Operator AS2gH   = AS1gH * AS1HH;
+            const Operator AS2HH   = AS1HH * AS1HH;
             const Operator AS1Hg2  = AS1Hg  * AS1ggH + AS1HH * AS1Hg;
             const Operator AS1ggH2 = AS1ggH * AS1ggH + AS1gH * AS1Hg;
             const Operator AS1gH2  = AS1ggH * AS1gH  + AS1gH * AS1HH;
@@ -523,13 +545,15 @@ namespace apfel
             const Operator AS1ggH3 = AS1ggH * AS1ggH2 + AS1gH * AS1Hg2;
             const Operator AS1gH3  = AS1ggH * AS1gH2  + AS1gH * AS1HH2;
             const Operator AS1HH3  = AS1Hg  * AS1gH2  + AS1HH * AS1HH2;
+            const Operator AS3gH   = AS1gH * AS2HH;
+            const Operator AS3HH   = AS1HH * AS2HH;
             std::map<int, Operator> OM;
             if (Species.at(nt) == PartonSpecies::DOWNTYPEQUARK || Species.at(nt) == PartonSpecies::UPTYPEQUARK)
               {
                 OM.insert({MatchingBasisQCDQED::Kgg, AS12ggH + AS21ggH - AS1ggH3});
-                OM.insert({MatchingBasisQCDQED::KgQ, AS12gH  + AS21gH  - AS1gH3});
+                OM.insert({MatchingBasisQCDQED::KgQ, AS12gH  + AS21gH  - AS1gH3 - AS3gH});
                 OM.insert({MatchingBasisQCDQED::KQg, AS12Hg  + AS21Hg  - AS1Hg3});
-                OM.insert({MatchingBasisQCDQED::KXX, AS12HH  + AS21HH  - AS1HH3});
+                OM.insert({MatchingBasisQCDQED::KXX, AS12HH  + AS21HH  - AS1HH3 - AS3HH});
                 OM.insert({MatchingBasisQCDQED::Kgq, AS12gq});
                 OM.insert({MatchingBasisQCDQED::KQqp, AS12Hq});
               }
@@ -617,6 +641,7 @@ namespace apfel
             obj.SplittingFunctions.insert({{ 4, 0}, Set<Operator>{EvolutionOperatorBasisQCDQED{nd, nu, nl}, OpMap40.at(nt)}});
             obj.MatchingConditions.insert({{ 0, 0}, Set<Operator>{MatchingOperatorBasisQCDQED{nd, nu, nl, obj.Species}, Match00}});
             obj.MatchingConditions.insert({{ 1, 0}, Set<Operator>{MatchingOperatorBasisQCDQED{nd, nu, nl, obj.Species}, Match10.at(nt)}});
+            obj.MatchingConditions.insert({{-1, 0}, Set<Operator>{MatchingOperatorBasisQCDQED{nd, nu, nl, obj.Species}, Matchm10.at(nt)}});
             obj.MatchingConditions.insert({{ 0, 1}, Set<Operator>{MatchingOperatorBasisQCDQED{nd, nu, nl, obj.Species}, Match01.at(nt)}});
             obj.MatchingConditions.insert({{ 2, 0}, Set<Operator>{MatchingOperatorBasisQCDQED{nd, nu, nl, obj.Species}, Match20.at(nt)}});
             obj.MatchingConditions.insert({{-2, 0}, Set<Operator>{MatchingOperatorBasisQCDQED{nd, nu, nl, obj.Species}, Matchm20.at(nt)}});
@@ -634,6 +659,7 @@ namespace apfel
             obj.SplittingFunctions.insert({{ 4, 0}, Set<Operator>{EvolutionBasisQCDQED{nd, nu, nl}, OpMap40.at(nt)}});
             obj.MatchingConditions.insert({{ 0, 0}, Set<Operator>{MatchingBasisQCDQED{nd, nu, nl, obj.Species}, Match00}});
             obj.MatchingConditions.insert({{ 1, 0}, Set<Operator>{MatchingBasisQCDQED{nd, nu, nl, obj.Species}, Match10.at(nt)}});
+            obj.MatchingConditions.insert({{-1, 0}, Set<Operator>{MatchingBasisQCDQED{nd, nu, nl, obj.Species}, Matchm10.at(nt)}});
             obj.MatchingConditions.insert({{ 0, 1}, Set<Operator>{MatchingBasisQCDQED{nd, nu, nl, obj.Species}, Match01.at(nt)}});
             obj.MatchingConditions.insert({{ 2, 0}, Set<Operator>{MatchingBasisQCDQED{nd, nu, nl, obj.Species}, Match20.at(nt)}});
             obj.MatchingConditions.insert({{-2, 0}, Set<Operator>{MatchingBasisQCDQED{nd, nu, nl, obj.Species}, Matchm20.at(nt)}});
@@ -808,6 +834,25 @@ namespace apfel
         for (int i = MatchingBasisQCDQED::ONE; i <= MatchingBasisQCDQED::KNSsqm; i++)
           OM.insert({i, Zero});
         Match10.insert({nt, OM});
+      }
+
+    // Argument X = AS1HH of the inverse in the heavy-quark-initiated
+    // elements of the forward matching, A_HH = 1 / ( 1 - as * X ) and
+    // A_gH = as * AS1gH * A_HH. It is labelled with order {-1, 0}.
+    std::map<int, std::map<int, Operator>> Matchm10;
+    for (int nt = nti; nt <= ntf; nt++)
+      {
+        const Operator AS1HH = AS1HH0 + LogKth[nt] * AS1HHL;
+        std::map<int, Operator> OM;
+        if (Species.at(nt) == PartonSpecies::DOWNTYPEQUARK || Species.at(nt) == PartonSpecies::UPTYPEQUARK)
+          {
+            OM.insert({MatchingBasisQCDQED::KXX, AS1HH});
+            OM.insert({MatchingBasisQCDQED::KgQ, AS1HH});
+          }
+        // Insert Zero in the remaining slots
+        for (int i = MatchingBasisQCDQED::ONE; i <= MatchingBasisQCDQED::KNSsqm; i++)
+          OM.insert({i, Zero});
+        Matchm10.insert({nt, OM});
       }
 
     // ===============================================================
@@ -1013,7 +1058,8 @@ namespace apfel
       }
 
     // ===============================================================
-    // O(as^2) matching conditions for backward evolution
+    // O(as^2) matching conditions for backward evolution. The O(as^2)
+    // terms of A_HH and A_gH are subtracted.
     std::map<int, std::map<int, Operator>> Matchm20;
     for (int nt = nti; nt <= ntf; nt++)
       {
@@ -1025,13 +1071,15 @@ namespace apfel
         const Operator AS1ggH2 = AS1ggH * AS1ggH + AS1gH * AS1Hg;
         const Operator AS1gH2  = AS1ggH * AS1gH  + AS1gH * AS1HH;
         const Operator AS1HH2  = AS1Hg  * AS1gH  + AS1HH * AS1HH;
+        const Operator AS2gH   = AS1gH  * AS1HH;
+        const Operator AS2HH   = AS1HH  * AS1HH;
         std::map<int, Operator> OM;
         if (Species.at(nt) == PartonSpecies::DOWNTYPEQUARK || Species.at(nt) == PartonSpecies::UPTYPEQUARK)
           {
             OM.insert({MatchingBasisQCDQED::Kgg, AS1ggH2});
-            OM.insert({MatchingBasisQCDQED::KgQ, AS1gH2});
+            OM.insert({MatchingBasisQCDQED::KgQ, AS1gH2 - AS2gH});
             OM.insert({MatchingBasisQCDQED::KQg, AS1Hg2});
-            OM.insert({MatchingBasisQCDQED::KXX, AS1HH2});
+            OM.insert({MatchingBasisQCDQED::KXX, AS1HH2 - AS2HH});
           }
         // Insert Zero in the remaining slots
         for (int i = MatchingBasisQCDQED::ONE; i <= MatchingBasisQCDQED::KNSsqm; i++)
@@ -1127,8 +1175,8 @@ namespace apfel
         const Operator AS2ggH  = AS2ggH0 + lnk * AS2ggHL + lnk2 * AS2ggHL2;
         const Operator AS2gqH  = AS2gqH0 + lnk * AS2gqHL + lnk2 * AS2gqHL2;
         const Operator APS2Hq  = APS2Hq0 + lnk * APS2HqL + lnk2 * APS2HqL2;
-        const Operator AS2gH   = Zero;
-        const Operator AS2HH   = Zero;
+        const Operator AS2gH   = AS1gH * AS1HH;
+        const Operator AS2HH   = AS1HH * AS1HH;
         const Operator AS1Hg2  = AS1Hg  * AS1ggH + AS1HH * AS1Hg;
         const Operator AS1ggH2 = AS1ggH * AS1ggH + AS1gH * AS1Hg;
         const Operator AS1gH2  = AS1ggH * AS1gH  + AS1gH * AS1HH;
@@ -1147,13 +1195,15 @@ namespace apfel
         const Operator AS1ggH3 = AS1ggH * AS1ggH2 + AS1gH * AS1Hg2;
         const Operator AS1gH3  = AS1ggH * AS1gH2  + AS1gH * AS1HH2;
         const Operator AS1HH3  = AS1Hg  * AS1gH2  + AS1HH * AS1HH2;
+        const Operator AS3gH   = AS1gH * AS2HH;
+        const Operator AS3HH   = AS1HH * AS2HH;
         std::map<int, Operator> OM;
         if (Species.at(nt) == PartonSpecies::DOWNTYPEQUARK || Species.at(nt) == PartonSpecies::UPTYPEQUARK)
           {
             OM.insert({MatchingBasisQCDQED::Kgg, AS12ggH + AS21ggH - AS1ggH3});
-            OM.insert({MatchingBasisQCDQED::KgQ, AS12gH  + AS21gH  - AS1gH3});
+            OM.insert({MatchingBasisQCDQED::KgQ, AS12gH  + AS21gH  - AS1gH3 - AS3gH});
             OM.insert({MatchingBasisQCDQED::KQg, AS12Hg  + AS21Hg  - AS1Hg3});
-            OM.insert({MatchingBasisQCDQED::KXX, AS12HH  + AS21HH  - AS1HH3});
+            OM.insert({MatchingBasisQCDQED::KXX, AS12HH  + AS21HH  - AS1HH3 - AS3HH});
             OM.insert({MatchingBasisQCDQED::Kgq, AS12gq});
             OM.insert({MatchingBasisQCDQED::KQqp, AS12Hq});
           }
@@ -1226,6 +1276,7 @@ namespace apfel
             obj.SplittingFunctions.insert({{ 4, 0}, Set<Operator>{EvolutionOperatorBasisQCDQED{nd, nu, nl}, OpMap40.at(nt)}});
             obj.MatchingConditions.insert({{ 0, 0}, Set<Operator>{MatchingOperatorBasisQCDQED{nd, nu, nl, obj.Species}, Match00}});
             obj.MatchingConditions.insert({{ 1, 0}, Set<Operator>{MatchingOperatorBasisQCDQED{nd, nu, nl, obj.Species}, Match10.at(nt)}});
+            obj.MatchingConditions.insert({{-1, 0}, Set<Operator>{MatchingOperatorBasisQCDQED{nd, nu, nl, obj.Species}, Matchm10.at(nt)}});
             obj.MatchingConditions.insert({{ 0, 1}, Set<Operator>{MatchingOperatorBasisQCDQED{nd, nu, nl, obj.Species}, Match01.at(nt)}});
             obj.MatchingConditions.insert({{ 2, 0}, Set<Operator>{MatchingOperatorBasisQCDQED{nd, nu, nl, obj.Species}, Match20.at(nt)}});
             obj.MatchingConditions.insert({{-2, 0}, Set<Operator>{MatchingOperatorBasisQCDQED{nd, nu, nl, obj.Species}, Matchm20.at(nt)}});
@@ -1243,6 +1294,7 @@ namespace apfel
             obj.SplittingFunctions.insert({{ 4, 0}, Set<Operator>{EvolutionBasisQCDQED{nd, nu, nl}, OpMap40.at(nt)}});
             obj.MatchingConditions.insert({{ 0, 0}, Set<Operator>{MatchingBasisQCDQED{nd, nu, nl, obj.Species}, Match00}});
             obj.MatchingConditions.insert({{ 1, 0}, Set<Operator>{MatchingBasisQCDQED{nd, nu, nl, obj.Species}, Match10.at(nt)}});
+            obj.MatchingConditions.insert({{-1, 0}, Set<Operator>{MatchingBasisQCDQED{nd, nu, nl, obj.Species}, Matchm10.at(nt)}});
             obj.MatchingConditions.insert({{ 0, 1}, Set<Operator>{MatchingBasisQCDQED{nd, nu, nl, obj.Species}, Match01.at(nt)}});
             obj.MatchingConditions.insert({{ 2, 0}, Set<Operator>{MatchingBasisQCDQED{nd, nu, nl, obj.Species}, Match20.at(nt)}});
             obj.MatchingConditions.insert({{-2, 0}, Set<Operator>{MatchingBasisQCDQED{nd, nu, nl, obj.Species}, Matchm20.at(nt)}});
@@ -1726,6 +1778,30 @@ namespace apfel
                                                                                  std::map<int, std::pair<double, double>> const& AlphasTh,
                                                                                  std::map<int, std::pair<double, double>> const& AlphaemTh)
   {
+    // Contributions beyond O(as) to the heavy-quark-initiated elements
+    // of the forward matching, defined as A_HH = 1 / ( 1 - as *
+    // A_HH^(1) ) and A_gH = as * A_gH^(1) * A_HH if the argument of the
+    // inverse (order {-1, 0}) is available. This makes the matching
+    // matrix safely invertible and conserves momentum.
+    std::map<int, Set<Operator>> AH;
+    if (PerturbativeOrder > 0)
+      for (auto const& obj : DglapObj)
+        {
+          const auto& mc = obj.second.MatchingConditions;
+          if (!mc.contains({-1, 0}) || !AlphasTh.contains(obj.first+1) || obj.second.Species == PartonSpecies::CHARGEDLEPTON)
+            continue;
+          const double cp = AlphasTh.at(obj.first+1).second / FourPi;
+          std::map<int, Operator> OM;
+          for (auto const& o : mc.at({-1, 0}).GetObjects())
+            {
+              const Operator Id{o.second.GetGrid(), Identity{}, eps5};
+              Operator Inv = Id - cp * o.second;
+              Inv.Invert();
+              OM.insert({o.first, cp * mc.at({1, 0}).at(o.first) * ( Inv - Id )});
+            }
+          AH.insert({obj.first, Set<Operator>{mc.at({1, 0}).GetMap(), OM}});
+        }
+
     if (PerturbativeOrder == 0)
       return [=] (bool const&, int const& nt) -> Set<Operator>
       {
@@ -1737,8 +1813,9 @@ namespace apfel
         const double cp10 = (Up ? AlphasTh.at(nt+1).second  : AlphasTh.at(nt+1).first)  / FourPi;
         const double cp01 = (Up ? AlphaemTh.at(nt+1).second : AlphaemTh.at(nt+1).first) / FourPi;
         const auto& mc = DglapObj.at(nt).MatchingConditions;
-        return mc.at({0, 0})
-        + (Up ? 1 : -1) * cp10 * mc.at({1, 0}) + (Up ? 1 : -1) * cp01 * mc.at({0, 1});
+        const Set<Operator> m = mc.at({0, 0})
+                                + (Up ? 1 : -1) * cp10 * mc.at({1, 0}) + (Up ? 1 : -1) * cp01 * mc.at({0, 1});
+        return (Up && AH.contains(nt) ? m + AH.at(nt) : m);
       };
     else if (PerturbativeOrder == 2)
       return [=] (bool const& Up, int const& nt) -> Set<Operator>
@@ -1747,9 +1824,10 @@ namespace apfel
         const double cp01 = (Up ? AlphaemTh.at(nt+1).second : AlphaemTh.at(nt+1).first) / FourPi;
         const double cp20 = cp10 * cp10;
         const auto& mc = DglapObj.at(nt).MatchingConditions;
-        return mc.at({0, 0})
-        + (Up ? 1 : -1) * cp10 * mc.at({1, 0}) + (Up ? 1 : -1) * cp01 * mc.at({0, 1})
-        + (Up ? 1 : -1) * cp20 * ( mc.at({2, 0}) - (Up ? 0 : 1) * mc.at({-2, 0}) );
+        const Set<Operator> m = mc.at({0, 0})
+                                + (Up ? 1 : -1) * cp10 * mc.at({1, 0}) + (Up ? 1 : -1) * cp01 * mc.at({0, 1})
+                                + (Up ? 1 : -1) * cp20 * ( mc.at({2, 0}) - (Up ? 0 : 1) * mc.at({-2, 0}) );
+        return (Up && AH.contains(nt) ? m + AH.at(nt) : m);
       };
     else if (PerturbativeOrder == 3)
       return [=] (bool const& Up, int const& nt) -> Set<Operator>
@@ -1759,10 +1837,11 @@ namespace apfel
         const double cp20 = cp10 * cp10;
         const double cp30 = cp10 * cp20;
         const auto& mc = DglapObj.at(nt).MatchingConditions;
-        return mc.at({0, 0})
-        + (Up ? 1 : -1) * cp10 * mc.at({1, 0}) + (Up ? 1 : -1) * cp01 * mc.at({0, 1})
-        + (Up ? 1 : -1) * cp20 * ( mc.at({2, 0}) - (Up ? 0 : 1) * mc.at({-2, 0}) )
-        + (Up ? 1 : -1) * cp30 * ( mc.at({3, 0}) - (Up ? 0 : 1) * mc.at({-3, 0}) );
+        const Set<Operator> m = mc.at({0, 0})
+                                + (Up ? 1 : -1) * cp10 * mc.at({1, 0}) + (Up ? 1 : -1) * cp01 * mc.at({0, 1})
+                                + (Up ? 1 : -1) * cp20 * ( mc.at({2, 0}) - (Up ? 0 : 1) * mc.at({-2, 0}) )
+                                + (Up ? 1 : -1) * cp30 * ( mc.at({3, 0}) - (Up ? 0 : 1) * mc.at({-3, 0}) );
+        return (Up && AH.contains(nt) ? m + AH.at(nt) : m);
       };
     else
       throw std::runtime_error(error("MatchingConditionsQCDQED","Perturbative order not allowed."));

@@ -18,6 +18,7 @@
 #include "apfel/splittingfunctionspol_sl.h"
 #include "apfel/tabulateobject.h"
 #include "apfel/betaqcd.h"
+#include "apfel/matchingbasisqcd.h"
 
 #include <algorithm>
 #include <numeric>
@@ -2835,8 +2836,9 @@ namespace apfel
           // Quark- (ns), other-quark- (ps), and gluon-initiated (g)
           // coefficient functions. The quark-initiated channel is
           // massless at NNLO, except for the gluon-radiation
-          // corrections due to the other heavy quarks, and at NNNLO. It
-          // is absent if the quark is not active.
+          // corrections due to the other heavy quarks, and at NNNLO. If
+          // the quark is not active, it only multiplies its intrinsic
+          // component and is included up to NLO, where it is known.
           Operator O0ns = Zero;
           Operator O1ns = Zero;
           Operator O1g  = Zero;
@@ -2915,6 +2917,14 @@ namespace apfel
                   const double wzm = (xi <= xiZMmin ? 1 : (xi >= xiZMmax ? 0 : 1 - tzm * tzm * ( 3 - 2 * tzm )));
                   O3ps = wzm * O3ps + ( 1 - wzm ) * l3ps;
                   O3g  = wzm * O3g  + ( 1 - wzm ) * l3g;
+                }
+              else
+                {
+                  // Remove the matching term from the NLO correction
+                  const double kappa = sqrt( 1 + 4 / xi );
+                  const double heta  = 2 / ( 1 + kappa );
+                  O0ns += ( heta * kappa ) * Operator{Id, heta};
+                  O1ns += heta * Operator{TabB21hh.Evaluate(xi) + kappa * ( A1hh_c + lxi * A1hh_l ), heta};
                 }
             }
           else if (k <= nf)
@@ -3280,8 +3290,9 @@ namespace apfel
           // Quark- (ns), other-quark- (ps), and gluon-initiated (g)
           // coefficient functions. The quark-initiated channel is
           // massless at NNLO, except for the gluon-radiation
-          // corrections due to the other heavy quarks, and at NNNLO. It
-          // is absent if the quark is not active.
+          // corrections due to the other heavy quarks, and at NNNLO. If
+          // the quark is not active, it only multiplies its intrinsic
+          // component and is included up to NLO, where it is known.
           Operator O0ns = Zero;
           Operator O1ns = Zero;
           Operator O1g  = Zero;
@@ -3361,6 +3372,14 @@ namespace apfel
                   const double wzm = (xi <= xiZMmin ? 1 : (xi >= xiZMmax ? 0 : 1 - tzm * tzm * ( 3 - 2 * tzm )));
                   O3ps = wzm * O3ps + ( 1 - wzm ) * l3ps;
                   O3g  = wzm * O3g  + ( 1 - wzm ) * l3g;
+                }
+              else
+                {
+                  // Remove the matching term from the NLO correction
+                  const double kappa = sqrt( 1 + 4 / xi );
+                  const double heta  = 2 / ( 1 + kappa );
+                  O0ns += ( heta * 4 / xi / kappa ) * Operator{Id, heta};
+                  O1ns += heta * Operator{TabBL1hh.Evaluate(xi) + ( 4 / xi / kappa ) * ( A1hh_c + lxi * A1hh_l ), heta};
                 }
             }
           else if (k <= nf)
@@ -3695,6 +3714,298 @@ namespace apfel
     t.stop();
 
     return F3Obj;
+  }
+
+  //_____________________________________________________________________________
+  std::function<StructureFunctionObjects(double const&, std::vector<double> const&)> EnforceThresholdContinuity(std::function<StructureFunctionObjects(double const&, std::vector<double> const&)> const& FObj,
+                                                                                                                std::map<int, DglapObjects>                                                        const& DglapObj,
+                                                                                                                int                                                                                const& PerturbativeOrder,
+                                                                                                                std::function<double(double const&)>                                               const& Alphas,
+                                                                                                                double                                                                             const& xiR,
+                                                                                                                double                                                                             const& xiF,
+                                                                                                                std::function<double(double const&)>                                               const& AlphasSF)
+  {
+    report("Enforcing the continuity of the structure functions at the heavy-quark thresholds... ");
+    Timer t;
+
+    // Scale variation factors
+    const double tR = 2 * log(xiR);
+    const double tF = 2 * log(xiF);
+
+    // Coupling used in the structure functions
+    const std::function<double(double const&)> AlphasF = (AlphasSF ? AlphasSF : Alphas);
+
+    // Make sure that the matching matrix can be inverted
+    for (auto const& obj : DglapObj)
+      if (!obj.second.MatchingConditions.contains(-1) || obj.second.MatchingConditions.at(-1).GetMap().GetName().find("Physical") != std::string::npos)
+        throw std::runtime_error(error("EnforceThresholdContinuity", "The evolution objects have to be unpolarised, space-like, and in the evolution basis."));
+
+    // Collect heavy-quark thresholds and coupling below and above them
+    const int nl = DglapObj.begin()->first;
+    std::map<int, double> Thresholds;
+    std::map<int, std::pair<double, double>> AlphasTh;
+    for (auto const& obj : DglapObj)
+      if (obj.first > nl)
+        {
+          const double thr = obj.second.Threshold;
+          Thresholds.insert({obj.first, thr});
+          AlphasTh.insert({obj.first, std::pair<double, double>{Alphas(thr * ( 1 - eps8 )), Alphas(thr * ( 1 + eps8 ))}});
+        }
+
+    // Matching conditions used in the evolution
+    const auto Match = MatchingConditions(DglapObj, PerturbativeOrder, AlphasTh);
+    const Operator Zero{DglapObj.begin()->second.SplittingFunctions.at(0).at(0).GetGrid(), Null{}, eps5};
+
+    // Terms in square brackets in Eq. (4.51) of
+    // docs/latex/pdf/StructureFunctions.pdf for unit charges. The keys
+    // are: number of charges (6 without and 30 with fl11
+    // contributions), number of active flavours, {component, m}, and
+    // distribution. m is zero except for the fl11 contributions, for
+    // which it is the number of active flavours at which they switch on.
+    std::map<int, std::map<int, std::map<std::pair<int, int>, std::map<int, Operator>>>> Brackets;
+    for (int const& nch : {6, 30})
+      {
+        // Set charges in such a way that the fl11 ones are equal to one
+        // for all active quarks.
+        std::vector<double> Ch(nch, 0.);
+        for (int i = 0; i < (nch == 6 ? 6 : 13); i++)
+          Ch[i] = 1;
+
+        for (auto const& thr : Thresholds)
+          {
+            // Coefficient functions below (h - 1) and above (h)
+            // threshold, one operator per distribution. They include
+            // the scale-variation terms and are computed where the
+            // factorisation scale is equal to the threshold.
+            const int h = thr.first;
+            std::map<int, std::map<std::pair<int, int>, std::map<int, Operator>>> B;
+            for (int const& nf : {h - 1, h})
+              {
+                const double Q  = thr.second / xiF * ( nf == h ? 1 + eps8 : 1 - eps8 );
+                const double cp = AlphasF(xiR * Q) / FourPi;
+                const double b0 = beta0qcd(nf);
+                const double b1 = beta1qcd(nf);
+                if (!( cp > 0 && cp < 1 / FourPi ))
+                  throw std::runtime_error(error("EnforceThresholdContinuity", "The strong coupling at the scale " + std::to_string(xiR * Q) + " GeV is not perturbative. Use larger thresholds."));
+
+                const StructureFunctionObjects FObjQ = FObj(Q, Ch);
+                if (FObjQ.nf != nf)
+                  throw std::runtime_error(error("EnforceThresholdContinuity", "The heavy-quark thresholds of the coefficient functions must be distinct and equal to those of the evolution divided by xiF."));
+
+                // Renormalisation-scale variation: the i-th line gives
+                // the coefficients of C0, C1, ... at order i.
+                const std::vector<std::vector<double>> RV{{1}, {0, 1}, {0, tR * b0, 1}, {0, tR * ( b1 + pow(b0, 2) * tR ), 2 * tR * b0, 1}};
+
+                // Factorisation-scale variation: the j-th line gives the
+                // products of splitting functions, identified by their
+                // orders, and the respective coefficients at order j.
+                const std::vector<std::map<std::vector<int>, double>> FV
+                {
+                  {{{}, 1}},
+                  {{{0}, - tF}},
+                  {{{0}, - tF * tR * b0 + pow(tF, 2) * b0 / 2}, {{1}, - tF}, {{0, 0}, pow(tF, 2) / 2}},
+                  {
+                    {{0}, pow(tF, 2) * b1 / 2 - tF * tR * b1 - pow(tF, 3) * pow(b0, 2) / 3 + pow(tF, 2) * tR * pow(b0, 2) - tF * pow(tR, 2) * pow(b0, 2)},
+                    {{1}, pow(tF, 2) * b0 - 2 * tF * tR * b0}, {{2}, - tF}, {{0, 0}, - pow(tF, 3) * b0 / 2 + pow(tF, 2) * tR * b0},
+                    {{0, 1}, pow(tF, 2) / 2}, {{1, 0}, pow(tF, 2) / 2}, {{0, 0, 0}, - pow(tF, 3) / 6}
+                  }
+                };
+
+                const std::vector<std::map<int, Set<Operator>>> C{FObjQ.C0, FObjQ.C1, FObjQ.C2, FObjQ.C3};
+                for (int k = 1; k <= 6; k++)
+                  {
+                    // Coefficient functions order by order. The fl11
+                    // contributions start at the highest order and thus
+                    // have no scale-variation terms.
+                    std::vector<std::map<int, Operator>> c(PerturbativeOrder + 1);
+                    std::map<int, Operator> Empty;
+                    std::map<int, Operator> c11;
+                    for (auto const& r : FObjQ.ConvBasis.at(k).GetRules())
+                      {
+                        // Get rid of the distributions to be skipped
+                        if (std::find(FObjQ.skip.begin(), FObjQ.skip.end(), r.first) != FObjQ.skip.end())
+                          continue;
+
+                        Empty.insert({r.first, Zero});
+                        c11.insert({r.first, Zero});
+                        for (int i = 0; i <= PerturbativeOrder; i++)
+                          {
+                            c[i].insert({r.first, Zero});
+                            for (auto const& o : r.second)
+                              if (o.operand == DISNCBasis::CQ11 || o.operand == DISNCBasis::CG11)
+                                c11.at(r.first) += ( pow(cp, i) * o.coefficient ) * C[i].at(k).at(o.operand);
+                              else
+                                for (int l = 0; l <= i; l++)
+                                  if (RV[i][l] != 0)
+                                    c[i].at(r.first) += ( pow(cp, i) * RV[i][l] * o.coefficient ) * C[l].at(k).at(o.operand);
+                          }
+                      }
+
+                    // Multiply by the splitting functions and sum over
+                    // the orders.
+                    std::map<int, Operator> ct = Empty;
+                    for (int i = 0; i <= PerturbativeOrder; i++)
+                      for (int j = 0; j <= PerturbativeOrder - i; j++)
+                        for (auto const& v : FV[j])
+                          {
+                            if (v.second == 0)
+                              continue;
+
+                            std::map<int, Operator> cv = c[i];
+                            for (int const& p : v.first)
+                              {
+                                const Set<Operator>& Sp = FObjQ.P.SplittingFunctions.at(p);
+                                std::map<int, Operator> cvp = Empty;
+                                for (auto const& d : cv)
+                                  for (auto const& o : Sp.GetMap().GetRules().at(d.first))
+                                    cvp.at(o.object) += o.coefficient * ( d.second * Sp.at(o.operand) );
+                                cv = cvp;
+                              }
+                            for (auto const& d : cv)
+                              ct.at(d.first) += ( pow(cp, j) * v.second ) * d.second;
+                          }
+
+                    B[nf].insert({{k, 0}, ct});
+                    if (nch == 30)
+                      for (int m = std::max(k, nl); m <= h; m++)
+                        B[nf].insert({{k, m}, (nf >= m ? c11 : Empty)});
+                  }
+              }
+
+            // Include the correction due to the previous threshold
+            std::map<std::pair<int, int>, std::map<int, Operator>> D = B.at(h-1);
+            if (h - 1 > nl)
+              for (auto const& b : Brackets.at(nch).at(h-1))
+                for (auto const& o : b.second)
+                  D.at(b.first).at(o.first) += pow(Thresholds.at(h-1) / thr.second, 2) * o.second;
+
+            // Matching matrix in the evolution basis
+            const std::map<int, Operator> MatchObj = Match(true, h - 1).GetObjects();
+            const MatchingBasisQCD MatchBasis{h - 1};
+            std::map<int, std::map<int, Operator>> A;
+            for (auto const& d : D.begin()->second)
+              for (auto const& o : MatchBasis.GetRules().at(d.first))
+                {
+                  const auto it = A[d.first].find(o.object);
+                  if (it == A.at(d.first).end())
+                    A.at(d.first).insert({o.object, o.coefficient * MatchObj.at(o.operand)});
+                  else
+                    it->second += o.coefficient * MatchObj.at(o.operand);
+                }
+
+            // Multiply the coefficient functions by the inverse of the
+            // matching matrix from the right. This is done by operating
+            // on the columns of A until it becomes the unity matrix
+            // (Gauss-Jordan elimination), while applying the same
+            // operations to the coefficient functions.
+            for (auto const& d : D.begin()->second)
+              {
+                const int c = d.first;
+                Operator piv = A.at(c).at(c);
+                piv.Invert();
+                for (auto& a : A)
+                  if (a.second.contains(c))
+                    a.second.at(c) *= piv;
+                for (auto& b : D)
+                  b.second.at(c) *= piv;
+
+                const std::map<int, Operator> Ac = A.at(c);
+                for (auto const& o : Ac)
+                  if (o.first != c)
+                    {
+                      for (auto& a : A)
+                        if (a.second.contains(c))
+                          {
+                            a.second.insert({o.first, Zero});
+                            a.second.at(o.first) -= a.second.at(c) * o.second;
+                          }
+                      for (auto& b : D)
+                        b.second.at(o.first) -= b.second.at(c) * o.second;
+                    }
+              }
+
+            // Subtract the coefficient functions above threshold
+            for (auto& b : D)
+              for (auto& o : b.second)
+                o.second -= B.at(h).at(b.first).at(o.first);
+            Brackets[nch].insert({h, D});
+          }
+      }
+
+    // Define object with the correction included
+    const auto FObjC = [=] (double const& Q, std::vector<double> const& Ch) -> StructureFunctionObjects
+    {
+      const StructureFunctionObjects FObjQ = FObj(Q, Ch);
+      const int nf = FObjQ.nf;
+
+      // Correction to the single components and to the total (zero) with
+      // the appropriate charges.
+      std::map<int, std::map<int, Operator>> Corr;
+      if (nf > nl)
+        for (auto const& b : Brackets.at(Ch.size()).at(nf))
+          {
+            const int k = b.first.first;
+            const int m = b.first.second;
+            double fact = (m == 0 ? Ch[k-1] : 0);
+            if (m > 0)
+              for (int j = 1; j <= nf; j++)
+                if (std::max({j, k, nl}) == m)
+                  fact += Ch[5+k] * Ch[11+j] + Ch[17+k] * Ch[23+j];
+            fact *= pow(Thresholds.at(nf) / xiF / Q, 2) / pow(AlphasF(xiR * Q) / FourPi, PerturbativeOrder);
+            for (int const& i : {0, k})
+              for (auto const& o : b.second)
+                {
+                  const auto it = Corr[i].find(o.first);
+                  if (it == Corr.at(i).end())
+                    Corr.at(i).insert({o.first, fact * o.second});
+                  else
+                    it->second += fact * o.second;
+                }
+          }
+
+      // Fill in structure function object using one operand per
+      // distribution. The correction already includes the
+      // scale-variation terms. Therefore, include it in the coefficient
+      // functions of the highest order, which have none.
+      StructureFunctionObjects FObjQC;
+      FObjQC.nf   = nf;
+      FObjQC.P    = FObjQ.P;
+      FObjQC.skip = FObjQ.skip;
+      const std::vector<std::map<int, Set<Operator>>> C{FObjQ.C0, FObjQ.C1, FObjQ.C2, FObjQ.C3};
+      for (auto const& b : FObjQ.ConvBasis)
+        {
+          const int k = b.first;
+          std::vector<std::map<int, Operator>> Cf(4);
+          std::map<int, std::vector<ConvolutionMap::rule>> Rules;
+          for (auto const& r : b.second.GetRules())
+            {
+              if (std::find(FObjQ.skip.begin(), FObjQ.skip.end(), r.first) != FObjQ.skip.end())
+                continue;
+
+              Rules[r.first] = {{r.first, r.first, 1}};
+              for (int i = 0; i < 4; i++)
+                {
+                  Operator c = Zero;
+                  for (auto const& o : r.second)
+                    c += o.coefficient * C[i].at(k).at(o.operand);
+                  if (i == PerturbativeOrder && nf > nl)
+                    c += Corr.at(k).at(r.first);
+                  Cf[i].insert({r.first, c});
+                }
+            }
+          ConvolutionMap CMap{b.second.GetName() + "_continuous"};
+          CMap.SetRules(Rules);
+          FObjQC.ConvBasis.insert({k, CMap});
+          FObjQC.C0.insert({k, Set<Operator>{CMap, Cf[0]}});
+          FObjQC.C1.insert({k, Set<Operator>{CMap, Cf[1]}});
+          FObjQC.C2.insert({k, Set<Operator>{CMap, Cf[2]}});
+          FObjQC.C3.insert({k, Set<Operator>{CMap, Cf[3]}});
+        }
+      return FObjQC;
+    };
+    t.stop();
+
+    return FObjC;
   }
 
   //_____________________________________________________________________________

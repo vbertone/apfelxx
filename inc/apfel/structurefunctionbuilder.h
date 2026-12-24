@@ -469,7 +469,9 @@ namespace apfel
    * the FONLL scheme up to NNNLO and store them in the
    * 'StructureFunctionObjects' structure. The heavy-quark masses are
    * retained both below and above the respective thresholds, and
-   * heavy-quark-initiated contributions are included. See Sect. 4 of
+   * heavy-quark-initiated contributions are included. Below threshold,
+   * the latter only multiply the intrinsic component of the heavy quark
+   * and are included up to NLO. See Sect. 4 of
    * docs/latex/pdf/StructureFunctions.pdf.
    * @param g: the x-space grid
    * @param Masses: the heavy quark masses
@@ -487,7 +489,10 @@ namespace apfel
    * @param xiZMmax: the value of &xi; above which these corrections are massless (default: 1000)
    * @return A StructureFunctionObjects-valued function
    * @note PDFs and strong coupling are to be evolved using the same
-   * masses and thresholds. Contrary to the massive scheme, the heavy
+   * masses and thresholds. If the factorisation scale is varied, the
+   * thresholds passed here have to be divided by xiF, so that
+   * coefficient functions and PDFs always have the same number of
+   * active flavours. Contrary to the massive scheme, the heavy
    * components are functions of x, i.e. no rescaling is
    * needed. Outside the grid in &xi;, active quarks are treated as
    * massless while the contribution of the inactive ones is set to
@@ -520,7 +525,9 @@ namespace apfel
    * the FONLL scheme up to NNNLO and store them in the
    * 'StructureFunctionObjects' structure. The heavy-quark masses are
    * retained both below and above the respective thresholds, and
-   * heavy-quark-initiated contributions are included. See Sect. 4 of
+   * heavy-quark-initiated contributions are included. Below threshold,
+   * the latter only multiply the intrinsic component of the heavy quark
+   * and are included up to NLO. See Sect. 4 of
    * docs/latex/pdf/StructureFunctions.pdf.
    * @param g: the x-space grid
    * @param Masses: the heavy quark masses
@@ -538,7 +545,10 @@ namespace apfel
    * @param xiZMmax: the value of &xi; above which these corrections are massless (default: 10000)
    * @return A StructureFunctionObjects-valued function
    * @note PDFs and strong coupling are to be evolved using the same
-   * masses and thresholds. Contrary to the massive scheme, the heavy
+   * masses and thresholds. If the factorisation scale is varied, the
+   * thresholds passed here have to be divided by xiF, so that
+   * coefficient functions and PDFs always have the same number of
+   * active flavours. Contrary to the massive scheme, the heavy
    * components are functions of x, i.e. no rescaling is
    * needed. Outside the grid in &xi;, active quarks are treated as
    * massless while the contribution of the inactive ones is set to
@@ -617,6 +627,44 @@ namespace apfel
                                                                                                               std::vector<double> const& Thresholds,
                                                                                                               double              const& IntEps = 1e-5);
   ///@}
+
+  /**
+   * @brief The EnforceThresholdContinuity function corrects the
+   * coefficient functions of the NC structure functions in the FONLL
+   * scheme in such a way that the structure functions are continuous at
+   * the heavy-quark thresholds, also in the presence of intrinsic heavy
+   * quarks. The correction only affects scales above the respective
+   * threshold, &mu;<SUB>h</SUB>, and is suppressed by
+   * &mu;<SUB>h</SUB><SUP>2</SUP>/Q<SUP>2</SUP>. See Sect. 4.3 of
+   * docs/latex/pdf/StructureFunctions.pdf.
+   * @param FObj: the StructureFunctionObjects-valued function returned by InitializeF2NCObjectsFONLL or InitializeFLNCObjectsFONLL
+   * @param DglapObj: the evolution objects in QCD used to evolve the PDFs
+   * @param PerturbativeOrder: the perturbative order
+   * @param Alphas: the strong coupling function used to evolve the PDFs
+   * @param xiR: the renormalisation scale-variation factor (default: 1)
+   * @param xiF: the factorisation scale-variation factor (default: 1)
+   * @param AlphasSF: the strong coupling function used in BuildStructureFunctions (default: Alphas)
+   * @return A StructureFunctionObjects-valued function
+   * @note The correction depends on the perturbative order, on the
+   * strong coupling, and on the scale-variation factors. Therefore, the
+   * same ones have to be used in the evolution of the PDFs and in
+   * BuildStructureFunctions. If xiF is different from one, FObj has to
+   * be initialised with the thresholds of the evolution divided by
+   * xiF. If xiR is different from xiF, AlphasSF has to be the same
+   * coupling as Alphas but with thresholds multiplied by xiR / xiF, so
+   * that its number of active flavours changes along with that of PDFs
+   * and coefficient functions. Its reference value has to be given at a
+   * scale at which the two couplings have the same number of active
+   * flavours. If AlphasSF is not given, the discontinuity of the strong
+   * coupling at &mu;<SUB>R</SUB> = &mu;<SUB>h</SUB> remains.
+   */
+  std::function<StructureFunctionObjects(double const&, std::vector<double> const&)> EnforceThresholdContinuity(std::function<StructureFunctionObjects(double const&, std::vector<double> const&)> const& FObj,
+                                                                                                                std::map<int, DglapObjects>                                                        const& DglapObj,
+                                                                                                                int                                                                                const& PerturbativeOrder,
+                                                                                                                std::function<double(double const&)>                                               const& Alphas,
+                                                                                                                double                                                                             const& xiR = 1,
+                                                                                                                double                                                                             const& xiF = 1,
+                                                                                                                std::function<double(double const&)>                                               const& AlphasSF = nullptr);
 
   /**
    * @name Structure function builders

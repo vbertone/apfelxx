@@ -136,6 +136,29 @@ namespace apfel
         MatchNLO.insert({nf, OM});
       }
 
+    // Argument X = AS1HH of the inverse in the heavy-initiated elements
+    // of the forward matching, A_HH = 1 / ( 1 - as * X ) and A_gH = as *
+    // AS1gH * A_HH. It is labelled with perturbative order -1.
+    std::map<int, std::map<int, Operator>> MatchNLOb;
+    for (int nf = nfi; nf <= nff; nf++)
+      {
+        const Operator AS1HH = AS1HH0 + LogKth[nf] * AS1HHL;
+        std::map<int, Operator> OM;
+        OM.insert({MatchingBasisQCD::M0,  Zero});
+        OM.insert({MatchingBasisQCD::M1,  Zero});
+        OM.insert({MatchingBasisQCD::M2,  AS1HH});
+        OM.insert({MatchingBasisQCD::M3,  AS1HH});
+        OM.insert({MatchingBasisQCD::M4,  Zero});
+        OM.insert({MatchingBasisQCD::M5,  AS1HH});
+        OM.insert({MatchingBasisQCD::M6,  AS1HH});
+        OM.insert({MatchingBasisQCD::M7,  Zero});
+        OM.insert({MatchingBasisQCD::M8,  Zero});
+        OM.insert({MatchingBasisQCD::M9,  AS1HH});
+        OM.insert({MatchingBasisQCD::M10, Zero});
+        OM.insert({MatchingBasisQCD::M11, Zero});
+        MatchNLOb.insert({nf, OM});
+      }
+
     // ===============================================================
     // NLO splitting function operators
     std::map<int, std::map<int, Operator>> OpMapNLO;
@@ -207,7 +230,8 @@ namespace apfel
 
     // Auxiliary NNLO contributions to be used for backward
     // matching. They are essentially the square of the NLO matching
-    // matrix. They are labelled with perturbative order -2.
+    // matrix, subtracted of the NNLO terms of A_HH and A_gH. They are
+    // labelled with perturbative order -2.
     std::map<int, std::map<int, Operator>> MatchNNLOb;
     for (int nf = nfi; nf <= nff; nf++)
       {
@@ -219,17 +243,19 @@ namespace apfel
         const Operator AS1ggH2 = AS1ggH * AS1ggH + AS1gH * AS1Hg;
         const Operator AS1gH2  = AS1ggH * AS1gH  + AS1gH * AS1HH;
         const Operator AS1HH2  = AS1Hg  * AS1gH  + AS1HH * AS1HH;
+        const Operator AS2gH   = AS1gH  * AS1HH;
+        const Operator AS2HH   = AS1HH  * AS1HH;
         std::map<int, Operator> OM;
         OM.insert({MatchingBasisQCD::M0,  Zero});
         OM.insert({MatchingBasisQCD::M1,  AS1ggH2});
-        OM.insert({MatchingBasisQCD::M2,  AS1gH2});
-        OM.insert({MatchingBasisQCD::M3,  AS1gH2});
+        OM.insert({MatchingBasisQCD::M2,  AS1gH2 - AS2gH});
+        OM.insert({MatchingBasisQCD::M3,  AS1gH2 - AS2gH});
         OM.insert({MatchingBasisQCD::M4,  AS1Hg2});
-        OM.insert({MatchingBasisQCD::M5,  AS1HH2});
-        OM.insert({MatchingBasisQCD::M6,  AS1HH2});
+        OM.insert({MatchingBasisQCD::M5,  AS1HH2 - AS2HH});
+        OM.insert({MatchingBasisQCD::M6,  AS1HH2 - AS2HH});
         OM.insert({MatchingBasisQCD::M7,  Zero});
         OM.insert({MatchingBasisQCD::M8,  AS1Hg2});
-        OM.insert({MatchingBasisQCD::M9,  AS1HH2});
+        OM.insert({MatchingBasisQCD::M9,  AS1HH2 - AS2HH});
         OM.insert({MatchingBasisQCD::M10, Zero});
         OM.insert({MatchingBasisQCD::M11, Zero});
         MatchNNLOb.insert({nf, OM});
@@ -328,8 +354,8 @@ namespace apfel
             const Operator AS2ggH  = AS2ggH0 + lnk * AS2ggHL + lnk2 * AS2ggHL2;
             const Operator AS2gqH  = AS2gqH0 + lnk * AS2gqHL + lnk2 * AS2gqHL2;
             const Operator APS2Hq  = APS2Hq0 + lnk * APS2HqL + lnk2 * APS2HqL2;
-            const Operator AS2gH   = Zero;
-            const Operator AS2HH   = Zero;
+            const Operator AS2gH   = AS1gH * AS1HH;
+            const Operator AS2HH   = AS1HH * AS1HH;
             const Operator AS1Hg2  = AS1Hg  * AS1ggH + AS1HH * AS1Hg;
             const Operator AS1ggH2 = AS1ggH * AS1ggH + AS1gH * AS1Hg;
             const Operator AS1gH2  = AS1ggH * AS1gH  + AS1gH * AS1HH;
@@ -348,17 +374,19 @@ namespace apfel
             const Operator AS1ggH3 = AS1ggH * AS1ggH2 + AS1gH * AS1Hg2;
             const Operator AS1gH3  = AS1ggH * AS1gH2  + AS1gH * AS1HH2;
             const Operator AS1HH3  = AS1Hg  * AS1gH2  + AS1HH * AS1HH2;
+            const Operator AS3gH   = AS1gH * AS2HH;
+            const Operator AS3HH   = AS1HH * AS2HH;
             std::map<int, Operator> OM;
             OM.insert({MatchingBasisQCD::M0,  Zero});
             OM.insert({MatchingBasisQCD::M1,  AS12ggH + AS21ggH - AS1ggH3});
-            OM.insert({MatchingBasisQCD::M2,  AS12gH  + AS21gH  - AS1gH3 + nf * AS12gq});
-            OM.insert({MatchingBasisQCD::M3,  AS12gH  + AS21gH  - AS1gH3 - AS12gq});
+            OM.insert({MatchingBasisQCD::M2,  AS12gH  + AS21gH  - AS1gH3 - AS3gH + nf * AS12gq});
+            OM.insert({MatchingBasisQCD::M3,  AS12gH  + AS21gH  - AS1gH3 - AS3gH - AS12gq});
             OM.insert({MatchingBasisQCD::M4,  AS12Hg  + AS21Hg  - AS1Hg3});
-            OM.insert({MatchingBasisQCD::M5,  AS12HH  + AS21HH  - AS1HH3 + nf * AS12Hq});
-            OM.insert({MatchingBasisQCD::M6,  AS12HH  + AS21HH  - AS1HH3 - AS12Hq});
+            OM.insert({MatchingBasisQCD::M5,  AS12HH  + AS21HH  - AS1HH3 - AS3HH + nf * AS12Hq});
+            OM.insert({MatchingBasisQCD::M6,  AS12HH  + AS21HH  - AS1HH3 - AS3HH - AS12Hq});
             OM.insert({MatchingBasisQCD::M7,  Zero});
             OM.insert({MatchingBasisQCD::M8,  AS12Hg  + AS21Hg  - AS1Hg3});
-            OM.insert({MatchingBasisQCD::M9,  AS12HH  + AS21HH  - AS1HH3 + nf * AS12Hq});
+            OM.insert({MatchingBasisQCD::M9,  AS12HH  + AS21HH  - AS1HH3 - AS3HH + nf * AS12Hq});
             OM.insert({MatchingBasisQCD::M10, Zero});
             OM.insert({MatchingBasisQCD::M11, Zero});
             MatchNNNLOb.insert({nf, OM});
@@ -430,6 +458,7 @@ namespace apfel
             obj.SplittingFunctions.insert({ 3, Set<Operator>{EvolutionOperatorBasisQCD{nf}, OpMapNNNLO.at(nf)}});
             obj.MatchingConditions.insert({ 0, Set<Operator>{MatchingOperatorBasisQCD{nf}, MatchLO}});
             obj.MatchingConditions.insert({ 1, Set<Operator>{MatchingOperatorBasisQCD{nf}, MatchNLO.at(nf)}});
+            obj.MatchingConditions.insert({-1, Set<Operator>{MatchingOperatorBasisQCD{nf}, MatchNLOb.at(nf)}});
             obj.MatchingConditions.insert({ 2, Set<Operator>{MatchingOperatorBasisQCD{nf}, MatchNNLO.at(nf)}});
             obj.MatchingConditions.insert({-2, Set<Operator>{MatchingOperatorBasisQCD{nf}, MatchNNLOb.at(nf)}});
             obj.MatchingConditions.insert({ 3, Set<Operator>{MatchingOperatorBasisQCD{nf}, MatchNNNLO.at(nf)}});
@@ -443,6 +472,7 @@ namespace apfel
             obj.SplittingFunctions.insert({ 3, Set<Operator>{EvolutionBasisQCD{nf}, OpMapNNNLO.at(nf)}});
             obj.MatchingConditions.insert({ 0, Set<Operator>{MatchingBasisQCD{nf}, MatchLO}});
             obj.MatchingConditions.insert({ 1, Set<Operator>{MatchingBasisQCD{nf}, MatchNLO.at(nf)}});
+            obj.MatchingConditions.insert({-1, Set<Operator>{MatchingBasisQCD{nf}, MatchNLOb.at(nf)}});
             obj.MatchingConditions.insert({ 2, Set<Operator>{MatchingBasisQCD{nf}, MatchNNLO.at(nf)}});
             obj.MatchingConditions.insert({-2, Set<Operator>{MatchingBasisQCD{nf}, MatchNNLOb.at(nf)}});
             obj.MatchingConditions.insert({ 3, Set<Operator>{MatchingBasisQCD{nf}, MatchNNNLO.at(nf)}});
@@ -570,6 +600,29 @@ namespace apfel
         MatchNLO.insert({nf, OM});
       }
 
+    // Argument X = AS1HH of the inverse in the heavy-initiated elements
+    // of the forward matching, A_HH = 1 / ( 1 - as * X ) and A_gH = as *
+    // AS1gH * A_HH. It is labelled with perturbative order -1.
+    std::map<int, std::map<int, Operator>> MatchNLOb;
+    for (int nf = nfi; nf <= nff; nf++)
+      {
+        const Operator AS1HH = AS1HH0 + LogKth[nf] * AS1HHL;
+        std::map<int, Operator> OM;
+        OM.insert({MatchingBasisQCD::M0,  Zero});
+        OM.insert({MatchingBasisQCD::M1,  Zero});
+        OM.insert({MatchingBasisQCD::M2,  AS1HH});
+        OM.insert({MatchingBasisQCD::M3,  AS1HH});
+        OM.insert({MatchingBasisQCD::M4,  Zero});
+        OM.insert({MatchingBasisQCD::M5,  AS1HH});
+        OM.insert({MatchingBasisQCD::M6,  AS1HH});
+        OM.insert({MatchingBasisQCD::M7,  Zero});
+        OM.insert({MatchingBasisQCD::M8,  Zero});
+        OM.insert({MatchingBasisQCD::M9,  AS1HH});
+        OM.insert({MatchingBasisQCD::M10, Zero});
+        OM.insert({MatchingBasisQCD::M11, Zero});
+        MatchNLOb.insert({nf, OM});
+      }
+
     // ===============================================================
     // NLO splitting function operators
     std::map<int, std::map<int, Operator>> OpMapNLO;
@@ -641,7 +694,8 @@ namespace apfel
 
     // Auxiliary NNLO contributions to be used for backward
     // matching. They are essentially the square of the NLO matching
-    // matrix. They are labelled with perturbative order -2.
+    // matrix, subtracted of the NNLO terms of A_HH and A_gH. They are
+    // labelled with perturbative order -2.
     std::map<int, std::map<int, Operator>> MatchNNLOb;
     for (int nf = nfi; nf <= nff; nf++)
       {
@@ -653,17 +707,19 @@ namespace apfel
         const Operator AS1ggH2 = AS1ggH * AS1ggH + AS1gH * AS1Hg;
         const Operator AS1gH2  = AS1ggH * AS1gH  + AS1gH * AS1HH;
         const Operator AS1HH2  = AS1Hg  * AS1gH  + AS1HH * AS1HH;
+        const Operator AS2gH   = AS1gH  * AS1HH;
+        const Operator AS2HH   = AS1HH  * AS1HH;
         std::map<int, Operator> OM;
         OM.insert({MatchingBasisQCD::M0,  Zero});
         OM.insert({MatchingBasisQCD::M1,  AS1ggH2});
-        OM.insert({MatchingBasisQCD::M2,  AS1gH2});
-        OM.insert({MatchingBasisQCD::M3,  AS1gH2});
+        OM.insert({MatchingBasisQCD::M2,  AS1gH2 - AS2gH});
+        OM.insert({MatchingBasisQCD::M3,  AS1gH2 - AS2gH});
         OM.insert({MatchingBasisQCD::M4,  AS1Hg2});
-        OM.insert({MatchingBasisQCD::M5,  AS1HH2});
-        OM.insert({MatchingBasisQCD::M6,  AS1HH2});
+        OM.insert({MatchingBasisQCD::M5,  AS1HH2 - AS2HH});
+        OM.insert({MatchingBasisQCD::M6,  AS1HH2 - AS2HH});
         OM.insert({MatchingBasisQCD::M7,  Zero});
         OM.insert({MatchingBasisQCD::M8,  AS1Hg2});
-        OM.insert({MatchingBasisQCD::M9,  AS1HH2});
+        OM.insert({MatchingBasisQCD::M9,  AS1HH2 - AS2HH});
         OM.insert({MatchingBasisQCD::M10, Zero});
         OM.insert({MatchingBasisQCD::M11, Zero});
         MatchNNLOb.insert({nf, OM});
@@ -759,8 +815,8 @@ namespace apfel
         const Operator AS2ggH  = AS2ggH0 + lnk * AS2ggHL + lnk2 * AS2ggHL2;
         const Operator AS2gqH  = AS2gqH0 + lnk * AS2gqHL + lnk2 * AS2gqHL2;
         const Operator APS2Hq  = APS2Hq0 + lnk * APS2HqL + lnk2 * APS2HqL2;
-        const Operator AS2gH   = Zero;
-        const Operator AS2HH   = Zero;
+        const Operator AS2gH   = AS1gH * AS1HH;
+        const Operator AS2HH   = AS1HH * AS1HH;
         const Operator AS1Hg2  = AS1Hg  * AS1ggH + AS1HH * AS1Hg;
         const Operator AS1ggH2 = AS1ggH * AS1ggH + AS1gH * AS1Hg;
         const Operator AS1gH2  = AS1ggH * AS1gH  + AS1gH * AS1HH;
@@ -779,17 +835,19 @@ namespace apfel
         const Operator AS1ggH3 = AS1ggH * AS1ggH2 + AS1gH * AS1Hg2;
         const Operator AS1gH3  = AS1ggH * AS1gH2  + AS1gH * AS1HH2;
         const Operator AS1HH3  = AS1Hg  * AS1gH2  + AS1HH * AS1HH2;
+        const Operator AS3gH   = AS1gH * AS2HH;
+        const Operator AS3HH   = AS1HH * AS2HH;
         std::map<int, Operator> OM;
         OM.insert({MatchingBasisQCD::M0,  Zero});
         OM.insert({MatchingBasisQCD::M1,  AS12ggH + AS21ggH - AS1ggH3});
-        OM.insert({MatchingBasisQCD::M2,  AS12gH  + AS21gH  - AS1gH3 + nf * AS12gq});
-        OM.insert({MatchingBasisQCD::M3,  AS12gH  + AS21gH  - AS1gH3 - AS12gq});
+        OM.insert({MatchingBasisQCD::M2,  AS12gH  + AS21gH  - AS1gH3 - AS3gH + nf * AS12gq});
+        OM.insert({MatchingBasisQCD::M3,  AS12gH  + AS21gH  - AS1gH3 - AS3gH - AS12gq});
         OM.insert({MatchingBasisQCD::M4,  AS12Hg  + AS21Hg  - AS1Hg3});
-        OM.insert({MatchingBasisQCD::M5,  AS12HH  + AS21HH  - AS1HH3 + nf * AS12Hq});
-        OM.insert({MatchingBasisQCD::M6,  AS12HH  + AS21HH  - AS1HH3 - AS12Hq});
+        OM.insert({MatchingBasisQCD::M5,  AS12HH  + AS21HH  - AS1HH3 - AS3HH + nf * AS12Hq});
+        OM.insert({MatchingBasisQCD::M6,  AS12HH  + AS21HH  - AS1HH3 - AS3HH - AS12Hq});
         OM.insert({MatchingBasisQCD::M7,  Zero});
         OM.insert({MatchingBasisQCD::M8,  AS12Hg  + AS21Hg  - AS1Hg3});
-        OM.insert({MatchingBasisQCD::M9,  AS12HH  + AS21HH  - AS1HH3 + nf * AS12Hq});
+        OM.insert({MatchingBasisQCD::M9,  AS12HH  + AS21HH  - AS1HH3 - AS3HH + nf * AS12Hq});
         OM.insert({MatchingBasisQCD::M10, Zero});
         OM.insert({MatchingBasisQCD::M11, Zero});
         MatchNNNLOb.insert({nf, OM});
@@ -844,6 +902,7 @@ namespace apfel
             obj.SplittingFunctions.insert({ 3, Set<Operator>{EvolutionOperatorBasisQCD{nf}, OpMapNNNLO.at(nf)}});
             obj.MatchingConditions.insert({ 0, Set<Operator>{MatchingOperatorBasisQCD{nf},  MatchLO}});
             obj.MatchingConditions.insert({ 1, Set<Operator>{MatchingOperatorBasisQCD{nf},  MatchNLO.at(nf)}});
+            obj.MatchingConditions.insert({-1, Set<Operator>{MatchingOperatorBasisQCD{nf},  MatchNLOb.at(nf)}});
             obj.MatchingConditions.insert({ 2, Set<Operator>{MatchingOperatorBasisQCD{nf},  MatchNNLO.at(nf)}});
             obj.MatchingConditions.insert({-2, Set<Operator>{MatchingOperatorBasisQCD{nf},  MatchNNLOb.at(nf)}});
             obj.MatchingConditions.insert({ 3, Set<Operator>{MatchingOperatorBasisQCD{nf},  MatchNNNLO.at(nf)}});
@@ -857,6 +916,7 @@ namespace apfel
             obj.SplittingFunctions.insert({ 3, Set<Operator>{EvolutionBasisQCD{nf}, OpMapNNNLO.at(nf)}});
             obj.MatchingConditions.insert({ 0, Set<Operator>{MatchingBasisQCD{nf}, MatchLO}});
             obj.MatchingConditions.insert({ 1, Set<Operator>{MatchingBasisQCD{nf}, MatchNLO.at(nf)}});
+            obj.MatchingConditions.insert({-1, Set<Operator>{MatchingBasisQCD{nf}, MatchNLOb.at(nf)}});
             obj.MatchingConditions.insert({ 2, Set<Operator>{MatchingBasisQCD{nf}, MatchNNLO.at(nf)}});
             obj.MatchingConditions.insert({-2, Set<Operator>{MatchingBasisQCD{nf}, MatchNNLOb.at(nf)}});
             obj.MatchingConditions.insert({ 3, Set<Operator>{MatchingBasisQCD{nf}, MatchNNNLO.at(nf)}});
@@ -986,6 +1046,29 @@ namespace apfel
         MatchNLO.insert({nf, OM});
       }
 
+    // Argument X = AS1HH of the inverse in the heavy-initiated elements
+    // of the forward matching, A_HH = 1 / ( 1 - as * X ) and A_gH = as *
+    // AS1gH * A_HH. It is labelled with perturbative order -1.
+    std::map<int, std::map<int, Operator>> MatchNLOb;
+    for (int nf = nfi; nf <= nff; nf++)
+      {
+        const Operator AS1HH = AS1HH0 + LogKth[nf] * AS1HHL;
+        std::map<int, Operator> OM;
+        OM.insert({PhysicalMatchingBasisQCD::ONE,   Zero});
+        OM.insert({PhysicalMatchingBasisQCD::KGG,   Zero});
+        OM.insert({PhysicalMatchingBasisQCD::KGL,   Zero});
+        OM.insert({PhysicalMatchingBasisQCD::KGH,   AS1HH});
+        OM.insert({PhysicalMatchingBasisQCD::KLG,   Zero});
+        OM.insert({PhysicalMatchingBasisQCD::KLL,   Zero});
+        OM.insert({PhysicalMatchingBasisQCD::KLLP,  Zero});
+        OM.insert({PhysicalMatchingBasisQCD::KHG,   Zero});
+        OM.insert({PhysicalMatchingBasisQCD::KHL,   Zero});
+        OM.insert({PhysicalMatchingBasisQCD::KHH,   AS1HH});
+        OM.insert({PhysicalMatchingBasisQCD::KLLm,  Zero});
+        OM.insert({PhysicalMatchingBasisQCD::KLLPm, Zero});
+        MatchNLOb.insert({nf, OM});
+      }
+
     // ===============================================================
     // NLO splitting function operators
     std::map<int, std::map<int, Operator>> OpMapNLO;
@@ -1056,7 +1139,8 @@ namespace apfel
 
     // Auxiliary NNLO contributions to be used for backward
     // matching. They are essentially the square of the NLO matching
-    // matrix. They are labelled with perturbative order -2.
+    // matrix, subtracted of the NNLO terms of A_HH and A_gH. They are
+    // labelled with perturbative order -2.
     std::map<int, std::map<int, Operator>> MatchNNLOb;
     for (int nf = nfi; nf <= nff; nf++)
       {
@@ -1068,17 +1152,19 @@ namespace apfel
         const Operator AS1ggH2 = AS1ggH * AS1ggH + AS1gH * AS1Hg;
         const Operator AS1gH2  = AS1ggH * AS1gH  + AS1gH * AS1HH;
         const Operator AS1HH2  = AS1Hg  * AS1gH  + AS1HH * AS1HH;
+        const Operator AS2gH   = AS1gH  * AS1HH;
+        const Operator AS2HH   = AS1HH  * AS1HH;
         std::map<int, Operator> OM;
         OM.insert({PhysicalMatchingBasisQCD::ONE,   Zero});
         OM.insert({PhysicalMatchingBasisQCD::KGG,   AS1ggH2});
         OM.insert({PhysicalMatchingBasisQCD::KGL,   Zero});
-        OM.insert({PhysicalMatchingBasisQCD::KGH,   AS1gH2});
+        OM.insert({PhysicalMatchingBasisQCD::KGH,   AS1gH2 - AS2gH});
         OM.insert({PhysicalMatchingBasisQCD::KLG,   Zero});
         OM.insert({PhysicalMatchingBasisQCD::KLL,   Zero});
         OM.insert({PhysicalMatchingBasisQCD::KLLP,  Zero});
         OM.insert({PhysicalMatchingBasisQCD::KHG,   AS1Hg2});
         OM.insert({PhysicalMatchingBasisQCD::KHL,   Zero});
-        OM.insert({PhysicalMatchingBasisQCD::KHH,   AS1HH2});
+        OM.insert({PhysicalMatchingBasisQCD::KHH,   AS1HH2 - AS2HH});
         OM.insert({PhysicalMatchingBasisQCD::KLLm,  Zero});
         OM.insert({PhysicalMatchingBasisQCD::KLLPm, Zero});
         MatchNNLOb.insert({nf, OM});
@@ -1175,8 +1261,8 @@ namespace apfel
             const Operator AS2ggH  = AS2ggH0 + lnk * AS2ggHL + lnk2 * AS2ggHL2;
             const Operator AS2gqH  = AS2gqH0 + lnk * AS2gqHL + lnk2 * AS2gqHL2;
             const Operator APS2Hq  = APS2Hq0 + lnk * APS2HqL + lnk2 * APS2HqL2;
-            const Operator AS2gH   = Zero;
-            const Operator AS2HH   = Zero;
+            const Operator AS2gH   = AS1gH * AS1HH;
+            const Operator AS2HH   = AS1HH * AS1HH;
             const Operator AS1Hg2  = AS1Hg  * AS1ggH + AS1HH * AS1Hg;
             const Operator AS1ggH2 = AS1ggH * AS1ggH + AS1gH * AS1Hg;
             const Operator AS1gH2  = AS1ggH * AS1gH  + AS1gH * AS1HH;
@@ -1195,17 +1281,19 @@ namespace apfel
             const Operator AS1ggH3 = AS1ggH * AS1ggH2 + AS1gH * AS1Hg2;
             const Operator AS1gH3  = AS1ggH * AS1gH2  + AS1gH * AS1HH2;
             const Operator AS1HH3  = AS1Hg  * AS1gH2  + AS1HH * AS1HH2;
+            const Operator AS3gH   = AS1gH * AS2HH;
+            const Operator AS3HH   = AS1HH * AS2HH;
             std::map<int, Operator> OM;
             OM.insert({PhysicalMatchingBasisQCD::ONE,   Zero});
             OM.insert({PhysicalMatchingBasisQCD::KGG,   AS12ggH + AS21ggH - AS1ggH3});
             OM.insert({PhysicalMatchingBasisQCD::KGL,   AS12gq});
-            OM.insert({PhysicalMatchingBasisQCD::KGH,   AS12gH  + AS21gH  - AS1gH3});
+            OM.insert({PhysicalMatchingBasisQCD::KGH,   AS12gH  + AS21gH  - AS1gH3 - AS3gH});
             OM.insert({PhysicalMatchingBasisQCD::KLG,   Zero});
             OM.insert({PhysicalMatchingBasisQCD::KLL,   Zero});
             OM.insert({PhysicalMatchingBasisQCD::KLLP,  Zero});
             OM.insert({PhysicalMatchingBasisQCD::KHG,   AS12Hg  + AS21Hg  - AS1Hg3});
             OM.insert({PhysicalMatchingBasisQCD::KHL,   AS12Hq});
-            OM.insert({PhysicalMatchingBasisQCD::KHH,   AS12HH  + AS21HH  - AS1HH3});
+            OM.insert({PhysicalMatchingBasisQCD::KHH,   AS12HH  + AS21HH  - AS1HH3 - AS3HH});
             OM.insert({PhysicalMatchingBasisQCD::KLLm,  Zero});
             OM.insert({PhysicalMatchingBasisQCD::KLLPm, Zero});
             MatchNNNLOb.insert({nf, OM});
@@ -1275,6 +1363,7 @@ namespace apfel
             obj.SplittingFunctions.insert({ 3, Set<Operator>{PhysicalOperatorBasisQCD{nf}, OpMapNNNLO.at(nf)}});
             obj.MatchingConditions.insert({ 0, Set<Operator>{PhysicalMatchingOperatorBasisQCD{nf}, MatchLO}});
             obj.MatchingConditions.insert({ 1, Set<Operator>{PhysicalMatchingOperatorBasisQCD{nf}, MatchNLO.at(nf)}});
+            obj.MatchingConditions.insert({-1, Set<Operator>{PhysicalMatchingOperatorBasisQCD{nf}, MatchNLOb.at(nf)}});
             obj.MatchingConditions.insert({ 2, Set<Operator>{PhysicalMatchingOperatorBasisQCD{nf}, MatchNNLO.at(nf)}});
             obj.MatchingConditions.insert({-2, Set<Operator>{PhysicalMatchingOperatorBasisQCD{nf}, MatchNNLOb.at(nf)}});
             obj.MatchingConditions.insert({ 3, Set<Operator>{PhysicalMatchingOperatorBasisQCD{nf}, MatchNNNLO.at(nf)}});
@@ -1288,6 +1377,7 @@ namespace apfel
             obj.SplittingFunctions.insert({ 3, Set<Operator>{PhysicalBasisQCD{nf}, OpMapNNNLO.at(nf)}});
             obj.MatchingConditions.insert({ 0, Set<Operator>{PhysicalMatchingBasisQCD{nf}, MatchLO}});
             obj.MatchingConditions.insert({ 1, Set<Operator>{PhysicalMatchingBasisQCD{nf}, MatchNLO.at(nf)}});
+            obj.MatchingConditions.insert({-1, Set<Operator>{PhysicalMatchingBasisQCD{nf}, MatchNLOb.at(nf)}});
             obj.MatchingConditions.insert({ 2, Set<Operator>{PhysicalMatchingBasisQCD{nf}, MatchNNLO.at(nf)}});
             obj.MatchingConditions.insert({-2, Set<Operator>{PhysicalMatchingBasisQCD{nf}, MatchNNLOb.at(nf)}});
             obj.MatchingConditions.insert({ 3, Set<Operator>{PhysicalMatchingBasisQCD{nf}, MatchNNNLO.at(nf)}});
@@ -1415,6 +1505,29 @@ namespace apfel
         MatchNLO.insert({nf, OM});
       }
 
+    // Argument X = AS1HH of the inverse in the heavy-initiated elements
+    // of the forward matching, A_HH = 1 / ( 1 - as * X ) and A_gH = as *
+    // AS1gH * A_HH. It is labelled with perturbative order -1.
+    std::map<int, std::map<int, Operator>> MatchNLOb;
+    for (int nf = nfi; nf <= nff; nf++)
+      {
+        const Operator AS1HH = AS1HH0 + LogKth[nf] * AS1HHL;
+        std::map<int, Operator> OM;
+        OM.insert({PhysicalMatchingBasisQCD::ONE,   Zero});
+        OM.insert({PhysicalMatchingBasisQCD::KGG,   Zero});
+        OM.insert({PhysicalMatchingBasisQCD::KGL,   Zero});
+        OM.insert({PhysicalMatchingBasisQCD::KGH,   AS1HH});
+        OM.insert({PhysicalMatchingBasisQCD::KLG,   Zero});
+        OM.insert({PhysicalMatchingBasisQCD::KLL,   Zero});
+        OM.insert({PhysicalMatchingBasisQCD::KLLP,  Zero});
+        OM.insert({PhysicalMatchingBasisQCD::KHG,   Zero});
+        OM.insert({PhysicalMatchingBasisQCD::KHL,   Zero});
+        OM.insert({PhysicalMatchingBasisQCD::KHH,   AS1HH});
+        OM.insert({PhysicalMatchingBasisQCD::KLLm,  Zero});
+        OM.insert({PhysicalMatchingBasisQCD::KLLPm, Zero});
+        MatchNLOb.insert({nf, OM});
+      }
+
     // ===============================================================
     // NLO splitting function operators
     std::map<int, std::map<int, Operator>> OpMapNLO;
@@ -1485,7 +1598,8 @@ namespace apfel
 
     // Auxiliary NNLO contributions to be used for backward
     // matching. They are essentially the square of the NLO matching
-    // matrix. They are labelled with perturbative order -2.
+    // matrix, subtracted of the NNLO terms of A_HH and A_gH. They are
+    // labelled with perturbative order -2.
     std::map<int, std::map<int, Operator>> MatchNNLOb;
     for (int nf = nfi; nf <= nff; nf++)
       {
@@ -1497,17 +1611,19 @@ namespace apfel
         const Operator AS1ggH2 = AS1ggH * AS1ggH + AS1gH * AS1Hg;
         const Operator AS1gH2  = AS1ggH * AS1gH  + AS1gH * AS1HH;
         const Operator AS1HH2  = AS1Hg  * AS1gH  + AS1HH * AS1HH;
+        const Operator AS2gH   = AS1gH  * AS1HH;
+        const Operator AS2HH   = AS1HH  * AS1HH;
         std::map<int, Operator> OM;
         OM.insert({PhysicalMatchingBasisQCD::ONE,   Zero});
         OM.insert({PhysicalMatchingBasisQCD::KGG,   AS1ggH2});
         OM.insert({PhysicalMatchingBasisQCD::KGL,   Zero});
-        OM.insert({PhysicalMatchingBasisQCD::KGH,   AS1gH2});
+        OM.insert({PhysicalMatchingBasisQCD::KGH,   AS1gH2 - AS2gH});
         OM.insert({PhysicalMatchingBasisQCD::KLG,   Zero});
         OM.insert({PhysicalMatchingBasisQCD::KLL,   Zero});
         OM.insert({PhysicalMatchingBasisQCD::KLLP,  Zero});
         OM.insert({PhysicalMatchingBasisQCD::KHG,   AS1Hg2});
         OM.insert({PhysicalMatchingBasisQCD::KHL,   Zero});
-        OM.insert({PhysicalMatchingBasisQCD::KHH,   AS1HH2});
+        OM.insert({PhysicalMatchingBasisQCD::KHH,   AS1HH2 - AS2HH});
         OM.insert({PhysicalMatchingBasisQCD::KLLm,  Zero});
         OM.insert({PhysicalMatchingBasisQCD::KLLPm, Zero});
         MatchNNLOb.insert({nf, OM});
@@ -1601,8 +1717,8 @@ namespace apfel
         const Operator AS2ggH  = AS2ggH0 + lnk * AS2ggHL + lnk2 * AS2ggHL2;
         const Operator AS2gqH  = AS2gqH0 + lnk * AS2gqHL + lnk2 * AS2gqHL2;
         const Operator APS2Hq  = APS2Hq0 + lnk * APS2HqL + lnk2 * APS2HqL2;
-        const Operator AS2gH   = Zero;
-        const Operator AS2HH   = Zero;
+        const Operator AS2gH   = AS1gH * AS1HH;
+        const Operator AS2HH   = AS1HH * AS1HH;
         const Operator AS1Hg2  = AS1Hg  * AS1ggH + AS1HH * AS1Hg;
         const Operator AS1ggH2 = AS1ggH * AS1ggH + AS1gH * AS1Hg;
         const Operator AS1gH2  = AS1ggH * AS1gH  + AS1gH * AS1HH;
@@ -1621,17 +1737,19 @@ namespace apfel
         const Operator AS1ggH3 = AS1ggH * AS1ggH2 + AS1gH * AS1Hg2;
         const Operator AS1gH3  = AS1ggH * AS1gH2  + AS1gH * AS1HH2;
         const Operator AS1HH3  = AS1Hg  * AS1gH2  + AS1HH * AS1HH2;
+        const Operator AS3gH   = AS1gH * AS2HH;
+        const Operator AS3HH   = AS1HH * AS2HH;
         std::map<int, Operator> OM;
         OM.insert({PhysicalMatchingBasisQCD::ONE,   Zero});
         OM.insert({PhysicalMatchingBasisQCD::KGG,   AS12ggH + AS21ggH - AS1ggH3});
         OM.insert({PhysicalMatchingBasisQCD::KGL,   AS12gq});
-        OM.insert({PhysicalMatchingBasisQCD::KGH,   AS12gH  + AS21gH  - AS1gH3});
+        OM.insert({PhysicalMatchingBasisQCD::KGH,   AS12gH  + AS21gH  - AS1gH3 - AS3gH});
         OM.insert({PhysicalMatchingBasisQCD::KLG,   Zero});
         OM.insert({PhysicalMatchingBasisQCD::KLL,   Zero});
         OM.insert({PhysicalMatchingBasisQCD::KLLP,  Zero});
         OM.insert({PhysicalMatchingBasisQCD::KHG,   AS12Hg  + AS21Hg  - AS1Hg3});
         OM.insert({PhysicalMatchingBasisQCD::KHL,   AS12Hq});
-        OM.insert({PhysicalMatchingBasisQCD::KHH,   AS12HH  + AS21HH  - AS1HH3});
+        OM.insert({PhysicalMatchingBasisQCD::KHH,   AS12HH  + AS21HH  - AS1HH3 - AS3HH});
         OM.insert({PhysicalMatchingBasisQCD::KLLm,  Zero});
         OM.insert({PhysicalMatchingBasisQCD::KLLPm, Zero});
         MatchNNNLOb.insert({nf, OM});
@@ -1681,6 +1799,7 @@ namespace apfel
             obj.SplittingFunctions.insert({ 3, Set<Operator>{PhysicalOperatorBasisQCD{nf}, OpMapNNNLO.at(nf)}});
             obj.MatchingConditions.insert({ 0, Set<Operator>{PhysicalMatchingOperatorBasisQCD{nf}, MatchLO}});
             obj.MatchingConditions.insert({ 1, Set<Operator>{PhysicalMatchingOperatorBasisQCD{nf}, MatchNLO.at(nf)}});
+            obj.MatchingConditions.insert({-1, Set<Operator>{PhysicalMatchingOperatorBasisQCD{nf}, MatchNLOb.at(nf)}});
             obj.MatchingConditions.insert({ 2, Set<Operator>{PhysicalMatchingOperatorBasisQCD{nf}, MatchNNLO.at(nf)}});
             obj.MatchingConditions.insert({-2, Set<Operator>{PhysicalMatchingOperatorBasisQCD{nf}, MatchNNLOb.at(nf)}});
             obj.MatchingConditions.insert({ 3, Set<Operator>{PhysicalMatchingOperatorBasisQCD{nf}, MatchNNNLO.at(nf)}});
@@ -1694,6 +1813,7 @@ namespace apfel
             obj.SplittingFunctions.insert({ 3, Set<Operator>{PhysicalBasisQCD{nf}, OpMapNNNLO.at(nf)}});
             obj.MatchingConditions.insert({ 0, Set<Operator>{PhysicalMatchingBasisQCD{nf}, MatchLO}});
             obj.MatchingConditions.insert({ 1, Set<Operator>{PhysicalMatchingBasisQCD{nf}, MatchNLO.at(nf)}});
+            obj.MatchingConditions.insert({-1, Set<Operator>{PhysicalMatchingBasisQCD{nf}, MatchNLOb.at(nf)}});
             obj.MatchingConditions.insert({ 2, Set<Operator>{PhysicalMatchingBasisQCD{nf}, MatchNNLO.at(nf)}});
             obj.MatchingConditions.insert({-2, Set<Operator>{PhysicalMatchingBasisQCD{nf}, MatchNNLOb.at(nf)}});
             obj.MatchingConditions.insert({ 3, Set<Operator>{PhysicalMatchingBasisQCD{nf}, MatchNNNLO.at(nf)}});
@@ -1820,6 +1940,29 @@ namespace apfel
         MatchNLO.insert({nf, OM});
       }
 
+    // Argument X = AS1HH of the inverse in the heavy-initiated elements
+    // of the forward matching, A_HH = 1 / ( 1 - as * X ) and A_gH = as *
+    // AS1gH * A_HH. It is labelled with perturbative order -1.
+    std::map<int, std::map<int, Operator>> MatchNLOb;
+    for (int nf = nfi; nf <= nff; nf++)
+      {
+        const Operator AS1HH = AS1HH0 + LogKth[nf] * AS1HHL;
+        std::map<int, Operator> OM;
+        OM.insert({MatchingBasisQCD::M0,  Zero});
+        OM.insert({MatchingBasisQCD::M1,  Zero});
+        OM.insert({MatchingBasisQCD::M2,  AS1HH});
+        OM.insert({MatchingBasisQCD::M3,  AS1HH});
+        OM.insert({MatchingBasisQCD::M4,  Zero});
+        OM.insert({MatchingBasisQCD::M5,  AS1HH});
+        OM.insert({MatchingBasisQCD::M6,  AS1HH});
+        OM.insert({MatchingBasisQCD::M7,  Zero});
+        OM.insert({MatchingBasisQCD::M8,  Zero});
+        OM.insert({MatchingBasisQCD::M9,  AS1HH});
+        OM.insert({MatchingBasisQCD::M10, Zero});
+        OM.insert({MatchingBasisQCD::M11, Zero});
+        MatchNLOb.insert({nf, OM});
+      }
+
     // ===============================================================
     // NLO splitting function operators
     std::map<int, std::map<int, Operator>> OpMapNLO;
@@ -1891,7 +2034,8 @@ namespace apfel
 
     // Auxiliary NNLO contributions to be used for backward
     // matching. They are essentially the square of the NLO matching
-    // matrix. They are labelled with perturbative order -2.
+    // matrix, subtracted of the NNLO terms of A_HH and A_gH. They are
+    // labelled with perturbative order -2.
     std::map<int, std::map<int, Operator>> MatchNNLOb;
     for (int nf = nfi; nf <= nff; nf++)
       {
@@ -1903,17 +2047,19 @@ namespace apfel
         const Operator AS1ggH2 = AS1ggH * AS1ggH + AS1gH * AS1Hg;
         const Operator AS1gH2  = AS1ggH * AS1gH  + AS1gH * AS1HH;
         const Operator AS1HH2  = AS1Hg  * AS1gH  + AS1HH * AS1HH;
+        const Operator AS2gH   = AS1gH  * AS1HH;
+        const Operator AS2HH   = AS1HH  * AS1HH;
         std::map<int, Operator> OM;
         OM.insert({MatchingBasisQCD::M0,  Zero});
         OM.insert({MatchingBasisQCD::M1,  AS1ggH2});
-        OM.insert({MatchingBasisQCD::M2,  AS1gH2});
-        OM.insert({MatchingBasisQCD::M3,  AS1gH2});
+        OM.insert({MatchingBasisQCD::M2,  AS1gH2 - AS2gH});
+        OM.insert({MatchingBasisQCD::M3,  AS1gH2 - AS2gH});
         OM.insert({MatchingBasisQCD::M4,  AS1Hg2});
-        OM.insert({MatchingBasisQCD::M5,  AS1HH2});
-        OM.insert({MatchingBasisQCD::M6,  AS1HH2});
+        OM.insert({MatchingBasisQCD::M5,  AS1HH2 - AS2HH});
+        OM.insert({MatchingBasisQCD::M6,  AS1HH2 - AS2HH});
         OM.insert({MatchingBasisQCD::M7,  Zero});
         OM.insert({MatchingBasisQCD::M8,  AS1Hg2});
-        OM.insert({MatchingBasisQCD::M9,  AS1HH2});
+        OM.insert({MatchingBasisQCD::M9,  AS1HH2 - AS2HH});
         OM.insert({MatchingBasisQCD::M10, Zero});
         OM.insert({MatchingBasisQCD::M11, Zero});
         MatchNNLOb.insert({nf, OM});
@@ -1964,6 +2110,7 @@ namespace apfel
             obj.SplittingFunctions.insert({ 2, Set<Operator>{EvolutionOperatorBasisQCD{nf}, OpMapNNLO.at(nf)}});
             obj.MatchingConditions.insert({ 0, Set<Operator>{MatchingOperatorBasisQCD{nf}, MatchLO}});
             obj.MatchingConditions.insert({ 1, Set<Operator>{MatchingOperatorBasisQCD{nf}, MatchNLO.at(nf)}});
+            obj.MatchingConditions.insert({-1, Set<Operator>{MatchingOperatorBasisQCD{nf}, MatchNLOb.at(nf)}});
             obj.MatchingConditions.insert({ 2, Set<Operator>{MatchingOperatorBasisQCD{nf}, MatchNNLO.at(nf)}});
             obj.MatchingConditions.insert({-2, Set<Operator>{MatchingOperatorBasisQCD{nf}, MatchNNLOb.at(nf)}});
           }
@@ -1974,6 +2121,7 @@ namespace apfel
             obj.SplittingFunctions.insert({ 2, Set<Operator>{EvolutionBasisQCD{nf}, OpMapNNLO.at(nf)}});
             obj.MatchingConditions.insert({ 0, Set<Operator>{MatchingBasisQCD{nf}, MatchLO}});
             obj.MatchingConditions.insert({ 1, Set<Operator>{MatchingBasisQCD{nf}, MatchNLO.at(nf)}});
+            obj.MatchingConditions.insert({-1, Set<Operator>{MatchingBasisQCD{nf}, MatchNLOb.at(nf)}});
             obj.MatchingConditions.insert({ 2, Set<Operator>{MatchingBasisQCD{nf}, MatchNNLO.at(nf)}});
             obj.MatchingConditions.insert({-2, Set<Operator>{MatchingBasisQCD{nf}, MatchNNLOb.at(nf)}});
           }
@@ -3523,6 +3671,29 @@ namespace apfel
         MatchNLO.insert({nf, OM});
       }
 
+    // Argument X = AS1HH of the inverse in the heavy-initiated elements
+    // of the forward matching, A_HH = 1 / ( 1 - as * X ) and A_gH = as *
+    // AS1gH * A_HH. It is labelled with perturbative order -1.
+    std::map<int, std::map<int, Operator>> MatchNLOb;
+    for (int nf = nfi; nf <= nff; nf++)
+      {
+        const Operator AS1HH = AS1HH0 + LogKth[nf] * AS1HHL;
+        std::map<int, Operator> OM;
+        OM.insert({MatchingBasisQCD::M0,  Zero});
+        OM.insert({MatchingBasisQCD::M1,  Zero});
+        OM.insert({MatchingBasisQCD::M2,  AS1HH});
+        OM.insert({MatchingBasisQCD::M3,  AS1HH});
+        OM.insert({MatchingBasisQCD::M4,  Zero});
+        OM.insert({MatchingBasisQCD::M5,  AS1HH});
+        OM.insert({MatchingBasisQCD::M6,  AS1HH});
+        OM.insert({MatchingBasisQCD::M7,  Zero});
+        OM.insert({MatchingBasisQCD::M8,  Zero});
+        OM.insert({MatchingBasisQCD::M9,  AS1HH});
+        OM.insert({MatchingBasisQCD::M10, Zero});
+        OM.insert({MatchingBasisQCD::M11, Zero});
+        MatchNLOb.insert({nf, OM});
+      }
+
     // ===============================================================
     // NLO splitting function operators
     std::map<int, std::map<int, Operator>> OpMapNLO;
@@ -3567,6 +3738,7 @@ namespace apfel
             obj.SplittingFunctions.insert({1, Set<Operator>{EvolutionOperatorBasisQCD{nf}, OpMapNLO.at(nf)}});
             obj.MatchingConditions.insert({0, Set<Operator>{MatchingOperatorBasisQCD{nf}, MatchLO}});
             obj.MatchingConditions.insert({1, Set<Operator>{MatchingOperatorBasisQCD{nf}, MatchNLO.at(nf)}});
+            obj.MatchingConditions.insert({-1, Set<Operator>{MatchingOperatorBasisQCD{nf}, MatchNLOb.at(nf)}});
           }
         else
           {
@@ -3574,6 +3746,7 @@ namespace apfel
             obj.SplittingFunctions.insert({1, Set<Operator>{EvolutionBasisQCD{nf}, OpMapNLO.at(nf)}});
             obj.MatchingConditions.insert({0, Set<Operator>{MatchingBasisQCD{nf}, MatchLO}});
             obj.MatchingConditions.insert({1, Set<Operator>{MatchingBasisQCD{nf}, MatchNLO.at(nf)}});
+            obj.MatchingConditions.insert({-1, Set<Operator>{MatchingBasisQCD{nf}, MatchNLOb.at(nf)}});
           }
         DglapObj.insert({nf, obj});
       }
@@ -3697,6 +3870,29 @@ namespace apfel
         MatchNLO.insert({nf, OM});
       }
 
+    // Argument X = AS1HH of the inverse in the heavy-initiated elements
+    // of the forward matching, A_HH = 1 / ( 1 - as * X ) and A_gH = as *
+    // AS1gH * A_HH. It is labelled with perturbative order -1.
+    std::map<int, std::map<int, Operator>> MatchNLOb;
+    for (int nf = nfi; nf <= nff; nf++)
+      {
+        const Operator AS1HH = AS1HH0 + LogKth[nf] * AS1HHL;
+        std::map<int, Operator> OM;
+        OM.insert({MatchingBasisQCD::M0,  Zero});
+        OM.insert({MatchingBasisQCD::M1,  Zero});
+        OM.insert({MatchingBasisQCD::M2,  AS1HH});
+        OM.insert({MatchingBasisQCD::M3,  AS1HH});
+        OM.insert({MatchingBasisQCD::M4,  Zero});
+        OM.insert({MatchingBasisQCD::M5,  AS1HH});
+        OM.insert({MatchingBasisQCD::M6,  AS1HH});
+        OM.insert({MatchingBasisQCD::M7,  Zero});
+        OM.insert({MatchingBasisQCD::M8,  Zero});
+        OM.insert({MatchingBasisQCD::M9,  AS1HH});
+        OM.insert({MatchingBasisQCD::M10, Zero});
+        OM.insert({MatchingBasisQCD::M11, Zero});
+        MatchNLOb.insert({nf, OM});
+      }
+
     // ===============================================================
     // NLO splitting function operators
     std::map<int, std::map<int, Operator>> OpMapNLO;
@@ -3741,6 +3937,7 @@ namespace apfel
             obj.SplittingFunctions.insert({1, Set<Operator>{EvolutionOperatorBasisQCD{nf}, OpMapNLO.at(nf)}});
             obj.MatchingConditions.insert({0, Set<Operator>{MatchingOperatorBasisQCD{nf}, MatchLO}});
             obj.MatchingConditions.insert({1, Set<Operator>{MatchingOperatorBasisQCD{nf}, MatchNLO.at(nf)}});
+            obj.MatchingConditions.insert({-1, Set<Operator>{MatchingOperatorBasisQCD{nf}, MatchNLOb.at(nf)}});
           }
         else
           {
@@ -3748,6 +3945,7 @@ namespace apfel
             obj.SplittingFunctions.insert({1, Set<Operator>{EvolutionBasisQCD{nf}, OpMapNLO.at(nf)}});
             obj.MatchingConditions.insert({0, Set<Operator>{MatchingBasisQCD{nf}, MatchLO}});
             obj.MatchingConditions.insert({1, Set<Operator>{MatchingBasisQCD{nf}, MatchNLO.at(nf)}});
+            obj.MatchingConditions.insert({-1, Set<Operator>{MatchingBasisQCD{nf}, MatchNLOb.at(nf)}});
           }
         DglapObj.insert({nf, obj});
       }
@@ -3822,6 +4020,30 @@ namespace apfel
                                                                            int                                      const& PerturbativeOrder,
                                                                            std::map<int, std::pair<double, double>> const& AlphasTh)
   {
+    // Contributions beyond NLO to the heavy-initiated elements of the
+    // forward matching, defined as A_HH = 1 / ( 1 - as * A_HH^(1) ) and
+    // A_gH = as * A_gH^(1) * A_HH if the argument of the inverse (order
+    // -1) is available. This makes the matching matrix safely
+    // invertible and conserves momentum.
+    std::map<int, Set<Operator>> AH;
+    if (PerturbativeOrder > 0)
+      for (auto const& obj : DglapObj)
+        {
+          const auto& mc = obj.second.MatchingConditions;
+          if (!mc.contains(-1) || !AlphasTh.contains(obj.first+1))
+            continue;
+          const double cp = AlphasTh.at(obj.first+1).second / FourPi;
+          std::map<int, Operator> OM;
+          for (auto const& o : mc.at(-1).GetObjects())
+            {
+              const Operator Id{o.second.GetGrid(), Identity{}, eps5};
+              Operator Inv = Id - cp * o.second;
+              Inv.Invert();
+              OM.insert({o.first, cp * mc.at(1).at(o.first) * ( Inv - Id )});
+            }
+          AH.insert({obj.first, Set<Operator>{mc.at(1).GetMap(), OM}});
+        }
+
     if (PerturbativeOrder == 0)
       return [=] (bool const&, int const& nf) -> Set<Operator>
       {
@@ -3832,21 +4054,24 @@ namespace apfel
       {
         const double cp = (Up ? AlphasTh.at(nf+1).second : AlphasTh.at(nf+1).first) / FourPi;
         const auto& mc = DglapObj.at(nf).MatchingConditions;
-        return mc.at(0) + (Up ? 1 : -1) * cp * mc.at(1);
+        const Set<Operator> m = mc.at(0) + (Up ? 1 : -1) * cp * mc.at(1);
+        return (Up && AH.contains(nf) ? m + AH.at(nf) : m);
       };
     else if (PerturbativeOrder == 2)
       return [=] (bool const& Up, int const& nf) -> Set<Operator>
       {
         const double cp = (Up ? AlphasTh.at(nf+1).second : AlphasTh.at(nf+1).first) / FourPi;
         const auto& mc = DglapObj.at(nf).MatchingConditions;
-        return mc.at(0) + (Up ? 1 : -1) * cp * ( mc.at(1) + cp * ( mc.at(2) - (Up ? 0 : 1) * mc.at(-2) ) );
+        const Set<Operator> m = mc.at(0) + (Up ? 1 : -1) * cp * ( mc.at(1) + cp * ( mc.at(2) - (Up ? 0 : 1) * mc.at(-2) ) );
+        return (Up && AH.contains(nf) ? m + AH.at(nf) : m);
       };
     else if (PerturbativeOrder == 3)
       return [=] (bool const& Up, int const& nf) -> Set<Operator>
       {
         const double cp = (Up ? AlphasTh.at(nf+1).second : AlphasTh.at(nf+1).first) / FourPi;
         const auto& mc = DglapObj.at(nf).MatchingConditions;
-        return mc.at(0) + (Up ? 1 : -1) * cp * ( mc.at(1) + cp * ( ( mc.at(2) - (Up ? 0 : 1) * mc.at(-2) ) + cp * ( mc.at(3) - (Up ? 0 : 1) * mc.at(-3) ) ) );
+        const Set<Operator> m = mc.at(0) + (Up ? 1 : -1) * cp * ( mc.at(1) + cp * ( ( mc.at(2) - (Up ? 0 : 1) * mc.at(-2) ) + cp * ( mc.at(3) - (Up ? 0 : 1) * mc.at(-3) ) ) );
+        return (Up && AH.contains(nf) ? m + AH.at(nf) : m);
       };
     else
       throw std::runtime_error(error("MatchingConditions","Perturbative order not allowed."));
