@@ -1313,7 +1313,7 @@ namespace apfel
     const TabulateObject<Operator> TabO20h = Tabulate([=] (double const& lam) -> Operator { return Op2(Cm2CC::Q0H, lam); });
 
     // Vector of distributions to skip
-    const std::vector<int> skip = (plus ? std::vector<int>{2, 4, 6, 8, 10, 12} : (Is3 ? std::vector<int>{0, 1, 3, 5, 7, 9, 11} : std::vector<int>{0, 1, 2, 3, 5, 7, 9, 11}));
+    const std::vector<int> skip = (plus ? std::vector<int> {2, 4, 6, 8, 10, 12} : (Is3 ? std::vector<int>{0, 1, 3, 5, 7, 9, 11} : std::vector<int>{0, 1, 2, 3, 5, 7, 9, 11}));
 
     // Define object of the structure containing the DglapObjects
     const auto FCCObj = [=] (double const& Q, std::vector<double> const& Ch) -> StructureFunctionObjects

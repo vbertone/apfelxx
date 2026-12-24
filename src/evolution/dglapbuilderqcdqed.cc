@@ -1814,7 +1814,7 @@ namespace apfel
         const double cp01 = (Up ? AlphaemTh.at(nt+1).second : AlphaemTh.at(nt+1).first) / FourPi;
         const auto& mc = DglapObj.at(nt).MatchingConditions;
         const Set<Operator> m = mc.at({0, 0})
-                                + (Up ? 1 : -1) * cp10 * mc.at({1, 0}) + (Up ? 1 : -1) * cp01 * mc.at({0, 1});
+        + (Up ? 1 : -1) * cp10 * mc.at({1, 0}) + (Up ? 1 : -1) * cp01 * mc.at({0, 1});
         return (Up && AH.contains(nt) ? m + AH.at(nt) : m);
       };
     else if (PerturbativeOrder == 2)
@@ -1825,8 +1825,8 @@ namespace apfel
         const double cp20 = cp10 * cp10;
         const auto& mc = DglapObj.at(nt).MatchingConditions;
         const Set<Operator> m = mc.at({0, 0})
-                                + (Up ? 1 : -1) * cp10 * mc.at({1, 0}) + (Up ? 1 : -1) * cp01 * mc.at({0, 1})
-                                + (Up ? 1 : -1) * cp20 * ( mc.at({2, 0}) - (Up ? 0 : 1) * mc.at({-2, 0}) );
+        + (Up ? 1 : -1) * cp10 * mc.at({1, 0}) + (Up ? 1 : -1) * cp01 * mc.at({0, 1})
+        + (Up ? 1 : -1) * cp20 * ( mc.at({2, 0}) - (Up ? 0 : 1) * mc.at({-2, 0}) );
         return (Up && AH.contains(nt) ? m + AH.at(nt) : m);
       };
     else if (PerturbativeOrder == 3)
@@ -1838,9 +1838,9 @@ namespace apfel
         const double cp30 = cp10 * cp20;
         const auto& mc = DglapObj.at(nt).MatchingConditions;
         const Set<Operator> m = mc.at({0, 0})
-                                + (Up ? 1 : -1) * cp10 * mc.at({1, 0}) + (Up ? 1 : -1) * cp01 * mc.at({0, 1})
-                                + (Up ? 1 : -1) * cp20 * ( mc.at({2, 0}) - (Up ? 0 : 1) * mc.at({-2, 0}) )
-                                + (Up ? 1 : -1) * cp30 * ( mc.at({3, 0}) - (Up ? 0 : 1) * mc.at({-3, 0}) );
+        + (Up ? 1 : -1) * cp10 * mc.at({1, 0}) + (Up ? 1 : -1) * cp01 * mc.at({0, 1})
+        + (Up ? 1 : -1) * cp20 * ( mc.at({2, 0}) - (Up ? 0 : 1) * mc.at({-2, 0}) )
+        + (Up ? 1 : -1) * cp30 * ( mc.at({3, 0}) - (Up ? 0 : 1) * mc.at({-3, 0}) );
         return (Up && AH.contains(nt) ? m + AH.at(nt) : m);
       };
     else
