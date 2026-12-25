@@ -126,14 +126,14 @@ namespace apfel
    * set of matching functions.
    * @param DglapObj: structure with the coefficients of the perturbative objects
    * @param PerturbativeOrder: the perturbative order of the evolution
-   * @param AlphasTh: the values of the strong coupling below and above threshold
-   * @param AlphaemTh: the values of the eletromagnetic coupling below and above threshold
+   * @param AlphasTh: the values of the strong coupling above threshold
+   * @param AlphaemTh: the values of the eletromagnetic coupling above threshold
    * @return A standard function returning a set of operators.
    */
   std::function<Set<Operator>(bool const&, int const&)> MatchingConditionsQCDQED(std::map<int, DglapObjectsQCDQED>        const& DglapObj,
                                                                                  int                                      const& PerturbativeOrder,
-                                                                                 std::map<int, std::pair<double, double>> const& AlphasTh,
-                                                                                 std::map<int, std::pair<double, double>> const& AlphaemTh);
+                                                                                 std::map<int, double>                    const& AlphasTh,
+                                                                                 std::map<int, double>                    const& AlphaemTh);
 
   /**
    * @brief The InhomogeneousTermsQCDQED function constructs a

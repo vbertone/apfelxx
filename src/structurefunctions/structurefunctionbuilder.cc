@@ -3717,13 +3717,13 @@ namespace apfel
   }
 
   //_____________________________________________________________________________
-  std::function<StructureFunctionObjects(double const&, std::vector<double> const&)> EnforceThresholdContinuity(std::function<StructureFunctionObjects(double const&, std::vector<double> const&)> const& FObj,
-                                                                                                                std::map<int, DglapObjects>                                                        const& DglapObj,
-                                                                                                                int                                                                                const& PerturbativeOrder,
-                                                                                                                std::function<double(double const&)>                                               const& Alphas,
-                                                                                                                double                                                                             const& xiR,
-                                                                                                                double                                                                             const& xiF,
-                                                                                                                std::function<double(double const&)>                                               const& AlphasSF)
+  std::pair<std::function<StructureFunctionObjects(double const&, std::vector<double> const&)>, std::map<int, DglapObjects>> EnforceThresholdContinuity(std::function<StructureFunctionObjects(double const&, std::vector<double> const&)> const& FObj,
+                                                                                                                                                        std::map<int, DglapObjects>                                                        const& DglapObj,
+                                                                                                                                                        int                                                                                const& PerturbativeOrder,
+                                                                                                                                                        std::function<double(double const&)>                                               const& Alphas,
+                                                                                                                                                        double                                                                             const& xiR,
+                                                                                                                                                        double                                                                             const& xiF,
+                                                                                                                                                        std::function<double(double const&)>                                               const& AlphasSF)
   {
     report("Enforcing the continuity of the structure functions at the heavy-quark thresholds... ");
     Timer t;
@@ -3735,10 +3735,21 @@ namespace apfel
     // Coupling used in the structure functions
     const std::function<double(double const&)> AlphasF = (AlphasSF ? AlphasSF : Alphas);
 
-    // Make sure that the matching matrix can be inverted
+    // Make sure that the evolution basis is used and that the matching
+    // has not been modified by this function already, in which case the
+    // zeroth-order coefficient would not be equal to the unity matrix.
     for (auto const& obj : DglapObj)
-      if (!obj.second.MatchingConditions.contains(-1) || obj.second.MatchingConditions.at(-1).GetMap().GetName().find("Physical") != std::string::npos)
-        throw std::runtime_error(error("EnforceThresholdContinuity", "The evolution objects have to be unpolarised, space-like, and in the evolution basis."));
+      {
+        const Set<Operator>& M0 = obj.second.MatchingConditions.at(0);
+        if (M0.GetMap().GetName().find("Physical") != std::string::npos)
+          throw std::runtime_error(error("EnforceThresholdContinuity", "The evolution objects have to be in the evolution basis."));
+
+        for (auto const& m : M0.at(MatchingBasisQCD::M5).GetOperator())
+          for (int i = 0; i < (int) m.size(0); i++)
+            for (int j = 0; j < (int) m.size(1); j++)
+              if (m(i, j) != 0)
+                throw std::runtime_error(error("EnforceThresholdContinuity", "The matching of the evolution objects has already been modified. Use the original ones."));
+      }
 
     // Collect heavy-quark thresholds and coupling above them
     const int nl = DglapObj.begin()->first;
@@ -3752,9 +3763,117 @@ namespace apfel
           AlphasTh.insert({obj.first, Alphas(thr * ( 1 + eps8 ))});
         }
 
-    // Matching conditions used in the evolution
+    // Auxiliary operators
+    const Grid& g = DglapObj.begin()->second.SplittingFunctions.at(0).at(0).GetGrid();
+    const Operator Zero{g, Null{}, eps5};
+    const Operator Id{g, Identity{}, eps5};
+
+    // Evolution objects with the modified matching and inverse of the
+    // upward matching matrix in the evolution basis. The label is the
+    // number of active flavours above threshold.
+    std::map<int, DglapObjects> DglapObjC = DglapObj;
     const auto Match = MatchingConditions(DglapObj, PerturbativeOrder, AlphasTh);
-    const Operator Zero{DglapObj.begin()->second.SplittingFunctions.at(0).at(0).GetGrid(), Null{}, eps5};
+    std::map<int, std::map<int, std::map<int, Operator>>> InvMatch;
+    for (auto const& thr : Thresholds)
+      {
+        const int nf = thr.first - 1;
+        const Set<Operator> MatchUp = Match(true, nf);
+        std::map<int, Operator> Up = MatchUp.GetObjects();
+
+        // Define the heavy-initiated elements as A_HH = 1 / ( 1 - as *
+        // A_HH^(1) ) and A_gH = as * A_gH^(1) * A_HH. This makes the
+        // matching matrix safely invertible and conserves momentum.
+        if (PerturbativeOrder > 0)
+          {
+            const double cp = AlphasTh.at(thr.first) / FourPi;
+            const Set<Operator>& M1 = DglapObj.at(nf).MatchingConditions.at(1);
+            Operator AHH = Id - cp * M1.at(MatchingBasisQCD::M5);
+            AHH.Invert();
+            for (int k : {MatchingBasisQCD::M2, MatchingBasisQCD::M3, MatchingBasisQCD::M5, MatchingBasisQCD::M6, MatchingBasisQCD::M9})
+              Up.at(k) += cp * M1.at(k) * ( AHH - Id );
+          }
+
+        // Matching matrix in the evolution basis
+        const MatchingBasisQCD MatchBasis{nf};
+        std::map<int, std::map<int, Operator>> A;
+        std::map<int, std::map<int, Operator>> Ainv;
+        for (auto const& r : MatchBasis.GetRules())
+          {
+            Ainv[r.first].insert({r.first, Id});
+            for (auto const& o : r.second)
+              {
+                const auto it = A[r.first].find(o.object);
+                if (it == A.at(r.first).end())
+                  A.at(r.first).insert({o.object, o.coefficient * Up.at(o.operand)});
+                else
+                  it->second += o.coefficient * Up.at(o.operand);
+              }
+          }
+
+        // Invert the matching matrix by operating on its columns until
+        // it becomes the unity matrix, while applying the same
+        // operations to the unity matrix (Gauss-Jordan elimination).
+        for (int c = 0; c < (int) A.size(); c++)
+          {
+            Operator piv = A.at(c).at(c);
+            piv.Invert();
+            for (auto* m : {&A, &Ainv})
+              for (auto& r : *m)
+                if (r.second.contains(c))
+                  r.second.at(c) *= piv;
+
+            const std::map<int, Operator> Ac = A.at(c);
+            for (auto const& o : Ac)
+              if (o.first != c)
+                for (auto* m : {&A, &Ainv})
+                  for (auto& r : *m)
+                    if (r.second.contains(c))
+                      {
+                        r.second.insert({o.first, Zero});
+                        r.second.at(o.first) -= r.second.at(c) * o.second;
+                      }
+          }
+        InvMatch.insert({thr.first, Ainv});
+
+        // Extract the operands of the inverse by solving the rules in
+        // MatchingBasisQCD.
+        if (PerturbativeOrder > 0)
+          {
+            const int h = 2 * nf + 1;
+            const int l = 2 * nf - 1;
+            std::map<int, Operator> Down;
+            Down.insert({MatchingBasisQCD::M0,  Id});
+            Down.insert({MatchingBasisQCD::M1,  Ainv.at(0).at(0) - Id});
+            Down.insert({MatchingBasisQCD::M2,  6 * Ainv.at(0).at(1)});
+            Down.insert({MatchingBasisQCD::M3,  - ( nf + 1 ) * Ainv.at(0).at(h)});
+            Down.insert({MatchingBasisQCD::M4,  Ainv.at(1).at(0)});
+            Down.insert({MatchingBasisQCD::M5,  6 * ( Ainv.at(1).at(1) - Id )});
+            Down.insert({MatchingBasisQCD::M6,  - ( nf + 1 ) * Ainv.at(1).at(h)});
+            Down.insert({MatchingBasisQCD::M7,  Ainv.at(l).at(l) - Id});
+            Down.insert({MatchingBasisQCD::M8,  ( - 1. / nf ) * Ainv.at(h).at(0)});
+            Down.insert({MatchingBasisQCD::M10, Ainv.at(l+1).at(l+1) - Id});
+            Down.insert({MatchingBasisQCD::M11, Ainv.at(2).at(2) - Ainv.at(l+1).at(l+1)});
+            Down.insert({MatchingBasisQCD::M12, pow(nf + 1, -2) * ( Down.at(MatchingBasisQCD::M5) + nf * Down.at(MatchingBasisQCD::M6) + ( 6. / nf ) * Ainv.at(h).at(1) - ( nf + 1 ) * ( Ainv.at(h).at(h) - Id ) )});
+            Down.insert({MatchingBasisQCD::M9,  ( nf + 1 ) * ( Down.at(MatchingBasisQCD::M7) + Down.at(MatchingBasisQCD::M12) ) - ( 6. / nf ) * Ainv.at(h).at(1)});
+
+            // The evolution uses M0 + as * M1 + ... upwards and M0 - as
+            // * M1 - ... downwards. Therefore, set M0 = ( A + A^{-1} )
+            // / 2, M1 = ( A - A^{-1} ) / ( 2 * as ), and all other
+            // coefficients to zero.
+            const double cp = AlphasTh.at(thr.first) / FourPi;
+            std::map<int, std::map<int, Operator>> Coeffs;
+            for (auto const& m : DglapObj.at(nf).MatchingConditions)
+              for (auto const& u : Up)
+                if (m.first == 0)
+                  Coeffs[m.first].insert({u.first, 0.5 * ( u.second + Down.at(u.first) )});
+                else if (m.first == 1)
+                  Coeffs[m.first].insert({u.first, ( 0.5 / cp ) * ( u.second - Down.at(u.first) )});
+                else
+                  Coeffs[m.first].insert({u.first, Zero});
+            for (auto const& c : Coeffs)
+              DglapObjC.at(nf).MatchingConditions.at(c.first) = Set<Operator>{MatchUp.GetMap(), c.second};
+          }
+      }
 
     // Terms in square brackets in Eq. (4.51) of
     // docs/latex/pdf/StructureFunctions.pdf for unit charges. The keys
@@ -3879,55 +3998,18 @@ namespace apfel
                 for (auto const& o : b.second)
                   D.at(b.first).at(o.first) += pow(Thresholds.at(h-1) / thr.second, 2) * o.second;
 
-            // Matching matrix in the evolution basis
-            const std::map<int, Operator> MatchObj = Match(true, h - 1).GetObjects();
-            const MatchingBasisQCD MatchBasis{h - 1};
-            std::map<int, std::map<int, Operator>> A;
-            for (auto const& d : D.begin()->second)
-              for (auto const& o : MatchBasis.GetRules().at(d.first))
-                {
-                  const auto it = A[d.first].find(o.object);
-                  if (it == A.at(d.first).end())
-                    A.at(d.first).insert({o.object, o.coefficient * MatchObj.at(o.operand)});
-                  else
-                    it->second += o.coefficient * MatchObj.at(o.operand);
-                }
-
             // Multiply the coefficient functions by the inverse of the
-            // matching matrix from the right. This is done by operating
-            // on the columns of A until it becomes the unity matrix
-            // (Gauss-Jordan elimination), while applying the same
-            // operations to the coefficient functions.
-            for (auto const& d : D.begin()->second)
-              {
-                const int c = d.first;
-                Operator piv = A.at(c).at(c);
-                piv.Invert();
-                for (auto& a : A)
-                  if (a.second.contains(c))
-                    a.second.at(c) *= piv;
-                for (auto& b : D)
-                  b.second.at(c) *= piv;
-
-                const std::map<int, Operator> Ac = A.at(c);
-                for (auto const& o : Ac)
-                  if (o.first != c)
-                    {
-                      for (auto& a : A)
-                        if (a.second.contains(c))
-                          {
-                            a.second.insert({o.first, Zero});
-                            a.second.at(o.first) -= a.second.at(c) * o.second;
-                          }
-                      for (auto& b : D)
-                        b.second.at(o.first) -= b.second.at(c) * o.second;
-                    }
-              }
-
-            // Subtract the coefficient functions above threshold
+            // matching matrix from the right and subtract those above
+            // threshold.
             for (auto& b : D)
-              for (auto& o : b.second)
-                o.second -= B.at(h).at(b.first).at(o.first);
+              {
+                const std::map<int, Operator> Cb = b.second;
+                for (auto& o : b.second)
+                  o.second = ( - 1 ) * B.at(h).at(b.first).at(o.first);
+                for (auto const& r : Cb)
+                  for (auto const& o : InvMatch.at(h).at(r.first))
+                    b.second.at(o.first) += r.second * o.second;
+              }
             Brackets[nch].insert({h, D});
           }
       }
@@ -4005,7 +4087,7 @@ namespace apfel
     };
     t.stop();
 
-    return FObjC;
+    return {FObjC, DglapObjC};
   }
 
   //_____________________________________________________________________________

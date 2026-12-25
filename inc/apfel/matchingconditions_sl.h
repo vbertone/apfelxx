@@ -598,6 +598,8 @@ namespace apfel
   /**
    * @defgroup NNLOMCpol NNLO longitudinally polarised matching conditions
    * @ingroup MatchCond
+   * @note These functions are in the MSbar scheme, consistently with
+   * the longitudinally polarised splitting functions.
    */
   ///@{
   /**

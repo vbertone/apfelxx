@@ -631,20 +631,31 @@ namespace apfel
   /**
    * @brief The EnforceThresholdContinuity function corrects the
    * coefficient functions of the NC structure functions in the FONLL
-   * scheme in such a way that the structure functions are continuous at
-   * the heavy-quark thresholds, also in the presence of intrinsic heavy
-   * quarks. The correction only affects scales above the respective
+   * scheme and the matching of the PDFs in such a way that the
+   * structure functions are continuous at the heavy-quark thresholds,
+   * also in the presence of intrinsic heavy quarks. The correction to
+   * the coefficient functions only affects scales above the respective
    * threshold, &mu;<SUB>h</SUB>, and is suppressed by
-   * &mu;<SUB>h</SUB><SUP>2</SUP>/Q<SUP>2</SUP>. See Sect. 4.3 of
-   * docs/latex/pdf/StructureFunctions.pdf.
+   * &mu;<SUB>h</SUB><SUP>2</SUP>/Q<SUP>2</SUP>. The heavy-initiated
+   * elements of the matching matrix are resummed so that it can be
+   * inverted, and its exact inverse is used in the downward
+   * matching. See Sect. 4.3 of docs/latex/pdf/StructureFunctions.pdf.
    * @param FObj: the StructureFunctionObjects-valued function returned by InitializeF2NCObjectsFONLL or InitializeFLNCObjectsFONLL
-   * @param DglapObj: the evolution objects in QCD used to evolve the PDFs
+   * @param DglapObj: the evolution objects in QCD, unpolarised, space-like, and in the evolution basis
    * @param PerturbativeOrder: the perturbative order
    * @param Alphas: the strong coupling function used to evolve the PDFs
    * @param xiR: the renormalisation scale-variation factor (default: 1)
    * @param xiF: the factorisation scale-variation factor (default: 1)
    * @param AlphasSF: the strong coupling function used in BuildStructureFunctions (default: Alphas)
-   * @return A StructureFunctionObjects-valued function
+   * @return The pair of the corrected StructureFunctionObjects-valued function and of the evolution objects with the modified matching
+   * @note Without intrinsic heavy quarks, the upward evolution of the
+   * PDFs is not affected. In all other cases, the PDFs have to be
+   * evolved using the evolution objects returned by this function,
+   * that do not depend on FObj nor on the scale-variation factors.
+   * @note In the returned evolution objects, MatchingConditions encodes
+   * the full matching matrix and its inverse, rather than their
+   * perturbative coefficients. They cannot be passed to this function
+   * again.
    * @note The correction depends on the perturbative order, on the
    * strong coupling, and on the scale-variation factors. Therefore, the
    * same ones have to be used in the evolution of the PDFs and in
@@ -658,13 +669,13 @@ namespace apfel
    * flavours. If AlphasSF is not given, the discontinuity of the strong
    * coupling at &mu;<SUB>R</SUB> = &mu;<SUB>h</SUB> remains.
    */
-  std::function<StructureFunctionObjects(double const&, std::vector<double> const&)> EnforceThresholdContinuity(std::function<StructureFunctionObjects(double const&, std::vector<double> const&)> const& FObj,
-                                                                                                                std::map<int, DglapObjects>                                                        const& DglapObj,
-                                                                                                                int                                                                                const& PerturbativeOrder,
-                                                                                                                std::function<double(double const&)>                                               const& Alphas,
-                                                                                                                double                                                                             const& xiR = 1,
-                                                                                                                double                                                                             const& xiF = 1,
-                                                                                                                std::function<double(double const&)>                                               const& AlphasSF = nullptr);
+  std::pair<std::function<StructureFunctionObjects(double const&, std::vector<double> const&)>, std::map<int, DglapObjects>> EnforceThresholdContinuity(std::function<StructureFunctionObjects(double const&, std::vector<double> const&)> const& FObj,
+                                                                                                                                                        std::map<int, DglapObjects>                                                        const& DglapObj,
+                                                                                                                                                        int                                                                                const& PerturbativeOrder,
+                                                                                                                                                        std::function<double(double const&)>                                               const& Alphas,
+                                                                                                                                                        double                                                                             const& xiR = 1,
+                                                                                                                                                        double                                                                             const& xiF = 1,
+                                                                                                                                                        std::function<double(double const&)>                                               const& AlphasSF = nullptr);
 
   /**
    * @name Structure function builders

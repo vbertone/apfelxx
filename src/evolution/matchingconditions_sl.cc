@@ -790,9 +790,11 @@ namespace apfel
                        + 20 * ( 1 - x ) * ( 2 * Li21mx - 3 * zeta2 ) - ( 2 - 6 * x ) * lnx2
                        - ( 12 + 60 * x ) * lnx - 72 * ( 1 - x ) )
            // Last term in Eq. (138) of https://arxiv.org/pdf/2211.15337
-           + 4 * CF * TR * zeta2 * ( 5 * ( 1 - x ) + 2 * ( 1 + x ) * lnx );
-    // Second term in the r.h.s. of Eq. (141) of https://arxiv.org/pdf/2211.15337
-    //+ 4 * CF * TR * _nf * ( ( 2 + x ) * lnx2 + 2 * ( 3 - x ) * lnx + 4 * ( 1 - x ) );
+           + 4 * CF * TR * zeta2 * ( 5 * ( 1 - x ) + 2 * ( 1 + x ) * lnx )
+           // Second term in the r.h.s. of Eq. (141) of
+           // https://arxiv.org/pdf/2211.15337 for one (heavy) flavour:
+           // conversion from the Larin to the MSbar scheme
+           + 4 * CF * TR * ( ( 2 + x ) * lnx2 + 2 * ( 3 - x ) * lnx + 4 * ( 1 - x ) );
   }
 
   //_________________________________________________________________________________
@@ -890,7 +892,10 @@ namespace apfel
     const double Li2mx  = dilog(- x);
     return -TR*(-96.*CA - 8.*CF + 16.*CA*Li2mx + 32.*CA*ln1mx - 32.*CF*ln1mx - 8.*CA*ln1mx2 + 8.*CF*ln1mx2 - 8.*CA*lnx + 4.*CF*lnx - 16.*CF*ln1mx*lnx + 16.*CA*ln1px*lnx + 8.*CA*lnx2 +
                 4.*CF*lnx2 + 88.*CA*x - 12.*CF*x + 32.*CA*Li2mx*x - 32.*CA*ln1mx*x + 32.*CF*ln1mx*x + 16.*CA*ln1mx2*x - 16.*CF*ln1mx2*x - 64.*CA*lnx*x - 64.*CF*lnx*x + 32.*CF*ln1mx*lnx*x +
-                32.*CA*ln1px*lnx*x + 16.*CA*lnx2*x - 8.*CF*lnx2*x + 16.*CA*zeta2 - 16.*CF*zeta2 + 32.*CF*x*zeta2);
+                32.*CA*ln1px*lnx*x + 16.*CA*lnx2*x - 8.*CF*lnx2*x + 16.*CA*zeta2 - 16.*CF*zeta2 + 32.*CF*x*zeta2)
+           // Conversion from the Larin to the MSbar scheme:
+           // - 8 CF ( 1 - x ) convoluted with AS1polHg_L
+           - 32 * CF * TR * ( 3 * ( 1 - x ) + ( 1 + 2 * x ) * lnx );
     /*
     const double lnx   = log(x);
     const double ln1mx = log(1 - x);
@@ -927,9 +932,8 @@ namespace apfel
   }
   double ANS2polqqH_0::Regular(double const& x) const
   {
-    const double x2 = x * x;
-    const double lnx = log(x);
-    return CF * TR * ( - 28 * ( 7 + x ) / 27 + 4 * ( 1 - 12 * x + x2 ) * lnx / ( - 1 + x ) / 9 - 2 * ( 1 + x2 ) * pow(lnx, 2) / ( - 1 + x ) / 3 );
+    // In the MSbar scheme this is equal to the unpolarised one
+    return 2. / 27 * CF * TR * ( 22 - 134 * x - 3 * log(x) * ( 22 - 24 * x + 22 * pow(x, 2) + 3 * ( 1 + pow(x, 2) ) * log(x) ) / ( - 1 + x ) );
   }
   double ANS2polqqH_0::Singular(double const& x) const
   {

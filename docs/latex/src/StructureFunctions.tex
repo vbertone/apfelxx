@@ -1657,7 +1657,16 @@ along with the coefficient functions, and
 Eq.~(\ref{eq:ContinuousFONLL}) only requires the PDFs at the scale
 $Q$. The procedure applies to each of the components $F_l$ and $F_h$,
 as well as to their sum. In {\tt APFEL++}, it is implemented in the
-function {\tt EnforceThresholdContinuity}.
+function {\tt EnforceThresholdContinuity}. By default, the evolution
+uses the truncated $\mathbf{A}_{h,hh}$ and $\mathbf{A}_{h,gh}$. This
+function returns the corrected coefficient functions along with the
+evolution objects in which these are replaced by
+Eq.~(\ref{eq:AhhDefinition}), that have to be used to evolve the PDFs.
+In these objects, the matching for the evolution from above to below
+$\mu_h$ is also done using the exact $\mathbf{A}_h^{-1}$ rather than
+its perturbative expansion. In this way, the structure functions are
+continuous regardless of whether the PDFs are parameterised below or
+above $\mu_h$.
 
 Eq.~(\ref{eq:ContinuousB}) assumes $\mu_R=\mu_F=Q$. If the
 factorisation scale is varied, $\mu_F=\xi_FQ$, the number of active

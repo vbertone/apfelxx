@@ -831,6 +831,9 @@ namespace apfel
   /**
    * @defgroup NNLOMCpolOME NNLO longitudinally polarised matching conditions from libome
    * @ingroup MatchCond
+   * @note These functions are in the Larin scheme, contrary to their
+   * counterparts in matchingconditions_sl.h that are in the MSbar
+   * scheme.
    */
   ///@{
   /**
