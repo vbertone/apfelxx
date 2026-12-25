@@ -49,7 +49,7 @@ int main()
   const std::vector<double> xlha{1e-4, 1e-3, 1e-2, 1e-1, 3e-1, 5e-1, 7e-1};
   std::cout << std::scientific << std::setprecision(6);
   std::cout << "\nN3LO evolution with thresholds at twice the masses from mu0 = " << mu0 << " GeV to mu = " << mu << " GeV" << std::endl;
-  std::cout << "      x            u+           s+           c+           b+         gluon" << std::endl;
+  std::cout << "      x             u+            s+            c+            b+          gluon" << std::endl;
   for (double const& x : xlha)
     {
       std::cout << std::setw(13) << x;
@@ -59,7 +59,7 @@ int main()
     }
 
   std::cout << "\nEvolution back to mu0: ratio to the initial PDFs, and heavy quarks left over relative to the gluon" << std::endl;
-  std::cout << "      x            u+           s+         gluon        c+/g         b+/g" << std::endl;
+  std::cout << "      x             u+            s+          gluon         c+/g          b+/g" << std::endl;
   for (double const& x : xlha)
     {
       const std::map<int, double> In = apfel::QCDEvToPhys(apfel::LHToyPDFs(x, mu0));
