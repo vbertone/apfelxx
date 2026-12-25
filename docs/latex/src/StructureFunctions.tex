@@ -1217,7 +1217,7 @@ quark $j$. At $\mathcal{O}(\alpha_s^3)$, we have neglected the
 dependence on the masses of the other heavy quarks, so that $C_{h,g}^{(3)}$ and $C_{h,\rm PS}^{(3)}$ are to be computed with
 $n_f-1$ massless flavours. We also note that the
 $\mathcal{O}(\alpha_s^2)$ matching functions $A_{hh}^{(2)}$ and
-$A_{gh}^{(2)}$, currently unknown, do not appear. The reason is that
+$A_{gh}^{(2)}$ do not appear. The reason is that
 they always combine with $C_{h,+}^{(2)}$ to give $B_{hh}^{(2)}$, which
 is fixed by Eq.~(\ref{eq:BHeavyHeavy}).
 
@@ -1614,39 +1614,57 @@ a_s^{(h)}(\mu_h)$, its inverse is ill-behaved. The reason is that, for
 $\mu_h\geq m_h$, the Mellin moments of $A_{hh}^{(1)}$ are negative and
 behave like $-\ln^2N$ for large $N$, so that the moments of
 $\mathbf{A}_{h,hh}$ vanish at some $N$. As a consequence, the inverse
-grows like a large power of $1/x$. This is an artefact of the
+grows like a large power of $1/x$. Including $a_s^2A_{hh}^{(2)}$ does
+not solve this problem in general. This is an artefact of the
 truncation because these logarithms, due to the emission of soft
 gluons, exponentiate at all orders. We then define
 $\mathbf{A}_{h,hh}$ through its inverse and modify
-$\mathbf{A}_{h,gh}$ accordingly:
+$\mathbf{A}_{h,gh}$ and $\mathbf{A}_{h,lh}$, where $l$ is any of the
+$h-1$ lighter quarks, accordingly:
 \begin{equation}
   \begin{array}{rcl}
-    \displaystyle \mathbf{A}_{h,hh} &=& \displaystyle \left[\delta(1-w)-a_sA_{hh}^{(1)}\right]^{-1}=\delta(1-w)+a_sA_{hh}^{(1)}+a_s^2A_{hh}^{(1)}\otimes A_{hh}^{(1)}+\mathcal{O}(\alpha_s^3)\,,\\
+    \displaystyle \mathbf{A}_{h,hh} &=& \displaystyle \left[\delta(1-w)-a_sA_{hh}^{(1)}-a_s^2\left(A_{hh}^{(2)}-A_{hh}^{(1)}\otimes A_{hh}^{(1)}\right)\right]^{-1}\,,\\
 \\
-    \displaystyle \mathbf{A}_{h,gh} &=& \displaystyle a_sA_{gh}^{(1)}\otimes\mathbf{A}_{h,hh}=a_sA_{gh}^{(1)}+a_s^2A_{gh}^{(1)}\otimes A_{hh}^{(1)}+\mathcal{O}(\alpha_s^3)\,.
+    \displaystyle \mathbf{A}_{h,gh} &=& \displaystyle \left[a_sA_{gh}^{(1)}+a_s^2\left(A_{gh}^{(2)}-A_{gh}^{(1)}\otimes A_{hh}^{(1)}\right)\right]\otimes\mathbf{A}_{h,hh}\,,\\
+\\
+    \displaystyle \mathbf{A}_{h,lh} &=& \displaystyle a_s^2A_{lh}^{(2)}\otimes\mathbf{A}_{h,hh}\,,
   \end{array}
 \label{eq:AhhDefinition}
 \end{equation}
-The moments of the term in square brackets are larger than one and
-thus never vanish. The second equality guarantees that momentum is
-conserved. Indeed, the second moments of $A_{hh}^{(1)}$ and
-$A_{gh}^{(1)}$ are opposite, so that those of $\mathbf{A}_{h,hh}$ and
-$\mathbf{A}_{h,gh}$ add up to one. This would not be the case if only
-$\mathbf{A}_{h,hh}$ were modified.
-Eq.~(\ref{eq:AhhDefinition}) is equivalent to setting
-$A_{hh}^{(2)}=A_{hh}^{(1)}\otimes A_{hh}^{(1)}$ and
-$A_{gh}^{(2)}=A_{gh}^{(1)}\otimes A_{hh}^{(1)}$, and similarly at
-higher orders. These are not the actual corrections to $A_{hh}$ and
-$A_{gh}$, which we do not include, but Eq.~(\ref{eq:AhhDefinition}) is
-correct to $\mathcal{O}(\alpha_s)$, exactly like the truncated
-expressions. If $A_{hh}^{(2)}$ and $A_{gh}^{(2)}$ are included, the
-term $-a_s^2(A_{hh}^{(2)}-A_{hh}^{(1)}\otimes A_{hh}^{(1)})$ has to be
-added in the square brackets and the term
-$a_s^2(A_{gh}^{(2)}-A_{gh}^{(1)}\otimes A_{hh}^{(1)})$ to
-$a_sA_{gh}^{(1)}$ in the second equality. Importantly,
-Eq.~(\ref{eq:AhhDefinition}) has to be used also in the evolution of
-the PDFs. Since both $\mathbf{A}_{h,hh}$ and $\mathbf{A}_{h,gh}$
-multiply $f_h^{(h-1)}$, it only affects the intrinsic component of the
+where the quark indices refer to the combinations $f^+$. The term in
+square brackets in the first line is the perturbative expansion of the
+inverse of $\mathbf{A}_{h,hh}$. Its moments do not vanish, except close
+to $N=1$ if $\mu_h>m_h$. Indeed, those of $A_{hh}^{(1)}$ are negative
+while, due to the exponentiation, those of $A_{hh}^{(2)}$ tend to half
+of the square of those of $A_{hh}^{(1)}$ for large $N$, so that both
+corrections are positive. For $N\to1$, instead, the moments of
+$A_{hh}^{(2)}$ behave like $(128/9)\ln(\mu_h^2/m_h^2)/(N-1)^2$ because
+the heavy quark can emit a gluon with a small momentum fraction that
+splits into a heavy-quark pair. For $\mu_h>m_h$, the term in square
+brackets thus vanishes at
+$N\simeq1+a_s\sqrt{(128/9)\ln(\mu_h^2/m_h^2)}$, that is
+$N\simeq1.09$ for charm with $\mu_h=2m_c$. As opposed to the zero of
+the truncated expression, this one is harmless because it only makes
+$x\mathbf{A}_{h,hh}$ grow like a small power of $1/x$, which is an
+effect of $\mathcal{O}(\alpha_s^3)$. For example, with $\mu_h=2m_c$ the
+contributions of an intrinsic charm to the gluon and charm PDFs above
+$\mu_h$ at $x=10^{-6}$ differ by less than $5\%$ from those obtained
+with the truncated expressions. The factor $\mathbf{A}_{h,hh}$ in the second
+and third lines guarantees that momentum is conserved. In fact, at each
+order in $a_s$, the second moments of $A_{hh}^{(k)}$, $A_{gh}^{(k)}$,
+and $A_{lh}^{(k)}$ summed over $l$ add up to zero, so that those of
+$\mathbf{A}_{h,hh}$, $\mathbf{A}_{h,gh}$, and $\mathbf{A}_{h,lh}$ add
+up to one. This would not be the case if only $\mathbf{A}_{h,hh}$ were
+modified. Eq.~(\ref{eq:AhhDefinition}) is correct to
+$\mathcal{O}(\alpha_s^2)$, exactly like the truncated expressions, and
+differs from them by terms of $\mathcal{O}(\alpha_s^3)$, where the
+actual corrections are unknown. At NLO, the terms proportional to
+$a_s^2$ in the square brackets and $\mathbf{A}_{h,lh}$ are dropped, and
+Eq.~(\ref{eq:AhhDefinition}) is correct to $\mathcal{O}(\alpha_s)$.
+Importantly, Eq.~(\ref{eq:AhhDefinition}) has to be used also in the
+evolution of the PDFs. Since $\mathbf{A}_{h,hh}$, $\mathbf{A}_{h,gh}$,
+and $\mathbf{A}_{h,lh}$ multiply $f_h^{(h-1)}$, it only affects the
+intrinsic component of the
 heavy quark $h$, while the PDFs above $\mu_h$ are unchanged if $h$ is
 generated perturbatively.
 
@@ -1658,8 +1676,8 @@ Eq.~(\ref{eq:ContinuousFONLL}) only requires the PDFs at the scale
 $Q$. The procedure applies to each of the components $F_l$ and $F_h$,
 as well as to their sum. In {\tt APFEL++}, it is implemented in the
 function {\tt EnforceThresholdContinuity}. By default, the evolution
-uses the truncated $\mathbf{A}_{h,hh}$ and $\mathbf{A}_{h,gh}$. This
-function returns the corrected coefficient functions along with the
+uses the truncated $\mathbf{A}_{h,hh}$, $\mathbf{A}_{h,gh}$, and
+$\mathbf{A}_{h,lh}$. This function returns the corrected coefficient functions along with the
 evolution objects in which these are replaced by
 Eq.~(\ref{eq:AhhDefinition}), that have to be used to evolve the PDFs.
 In these objects, the matching for the evolution from above to below

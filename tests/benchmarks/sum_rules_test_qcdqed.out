@@ -134,7 +134,7 @@ order: [2, 0]
   * MSR1 = 1.88989e-06
   * MSR2 = 0
   * MSR3 = -4.21969e-08
-  * MSR4 (intrinsic heavy flavour) = 0
+  * MSR4 (intrinsic heavy flavour) = -0.000290651
 - Valence sum rule: 
   * VSR1 = -2.42834e-09
   * VSR2 = 0

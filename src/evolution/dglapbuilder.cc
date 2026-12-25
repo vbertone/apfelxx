@@ -179,6 +179,12 @@ namespace apfel
     const Operator AS2ggH0  {g, AS2ggH_0{},   IntEps};
     const Operator AS2ggHL  {g, AS2ggH_L{},   IntEps};
     const Operator AS2ggHL2 {g, AS2ggH_L2{},  IntEps};
+    const Operator AS2qH0   {g, AS2qH_0{},    IntEps};
+    const Operator AS2qHL   {g, AS2qH_L{},    IntEps};
+    const Operator AS2qHL2  {g, AS2qH_L2{},   IntEps};
+    const Operator AS2HHb0  {g, AS2HHb_0{},   IntEps};
+    const Operator AS2HHbL  {g, AS2HHb_L{},   IntEps};
+    const Operator AS2HHbL2 {g, AS2HHb_L2{},  IntEps};
     const Operator AS2qqH0  = ANS2qqH0  + APS2Hq0;
     const Operator AS2qqHL  = ANS2qqHL  + APS2HqL;
     const Operator AS2qqHL2 = ANS2qqHL2 + APS2HqL2;
@@ -186,25 +192,34 @@ namespace apfel
       {
         const double lnk  = LogKth[nf];
         const double lnk2 = lnk * lnk;
+        const Operator AS2gH0  {g, AS2gH_0{nf},  IntEps};
+        const Operator AS2gHL  {g, AS2gH_L{nf},  IntEps};
+        const Operator AS2gHL2 {g, AS2gH_L2{nf}, IntEps};
+        const Operator AS2HH0  {g, AS2HH_0{nf},  IntEps};
+        const Operator AS2HHL  {g, AS2HH_L{nf},  IntEps};
+        const Operator AS2HHL2 {g, AS2HH_L2{nf}, IntEps};
         const Operator ANS2qqH = ANS2qqH0 + lnk * ANS2qqHL + lnk2 * ANS2qqHL2;
         const Operator AS2Hg   = AS2Hg0   + lnk * AS2HgL   + lnk2 * AS2HgL2;
         const Operator AS2gqH  = AS2gqH0  + lnk * AS2gqHL  + lnk2 * AS2gqHL2;
         const Operator AS2ggH  = AS2ggH0  + lnk * AS2ggHL  + lnk2 * AS2ggHL2;
         const Operator AS2qqH  = AS2qqH0  + lnk * AS2qqHL  + lnk2 * AS2qqHL2;
+        const Operator AS2qH   = AS2qH0   + lnk * AS2qHL   + lnk2 * AS2qHL2;
+        const Operator AS2gH   = AS2gH0   + lnk * AS2gHL   + lnk2 * AS2gHL2;
+        const Operator AS2HH   = AS2HH0 + AS2HHb0 + lnk * ( AS2HHL + AS2HHbL ) + lnk2 * ( AS2HHL2 + AS2HHbL2 );
         std::map<int, Operator> OM;
         OM.insert({MatchingBasisQCD::M0,  Zero});
         OM.insert({MatchingBasisQCD::M1,  AS2ggH});
-        OM.insert({MatchingBasisQCD::M2,  nf * AS2gqH});
-        OM.insert({MatchingBasisQCD::M3,  (-1) * AS2gqH});
+        OM.insert({MatchingBasisQCD::M2,  AS2gH + nf * AS2gqH});
+        OM.insert({MatchingBasisQCD::M3,  AS2gH - AS2gqH});
         OM.insert({MatchingBasisQCD::M4,  AS2Hg});
-        OM.insert({MatchingBasisQCD::M5,  nf * AS2qqH});
-        OM.insert({MatchingBasisQCD::M6,  (-1) * AS2qqH});
+        OM.insert({MatchingBasisQCD::M5,  AS2HH + nf * ( AS2qH + AS2qqH )});
+        OM.insert({MatchingBasisQCD::M6,  AS2HH + nf * AS2qH - AS2qqH});
         OM.insert({MatchingBasisQCD::M7,  ANS2qqH});
         OM.insert({MatchingBasisQCD::M8,  AS2Hg});
-        OM.insert({MatchingBasisQCD::M9,  nf * AS2qqH});
+        OM.insert({MatchingBasisQCD::M9,  AS2HH + nf * ( AS2qH + AS2qqH )});
         OM.insert({MatchingBasisQCD::M10, ANS2qqH});
         OM.insert({MatchingBasisQCD::M11, Zero});
-        OM.insert({MatchingBasisQCD::M12, Zero});
+        OM.insert({MatchingBasisQCD::M12, AS2qH});
         MatchNNLO.insert({nf, OM});
       }
 
@@ -325,6 +340,12 @@ namespace apfel
           {
             const double lnk  = LogKth[nf];
             const double lnk2 = lnk * lnk;
+            const Operator AS2gH0  {g, AS2gH_0{nf},  IntEps};
+            const Operator AS2gHL  {g, AS2gH_L{nf},  IntEps};
+            const Operator AS2gHL2 {g, AS2gH_L2{nf}, IntEps};
+            const Operator AS2HH0  {g, AS2HH_0{nf},  IntEps};
+            const Operator AS2HHL  {g, AS2HH_L{nf},  IntEps};
+            const Operator AS2HHL2 {g, AS2HH_L2{nf}, IntEps};
             const Operator AS1Hg   =          lnk * AS1HgL;
             const Operator AS1ggH  =          lnk * AS1ggHL;
             const Operator AS1gH   = AS1gH0 + lnk * AS1gHL;
@@ -333,8 +354,9 @@ namespace apfel
             const Operator AS2ggH  = AS2ggH0 + lnk * AS2ggHL + lnk2 * AS2ggHL2;
             const Operator AS2gqH  = AS2gqH0 + lnk * AS2gqHL + lnk2 * AS2gqHL2;
             const Operator APS2Hq  = APS2Hq0 + lnk * APS2HqL + lnk2 * APS2HqL2;
-            const Operator AS2gH   = Zero;
-            const Operator AS2HH   = Zero;
+            const Operator AS2qH   = AS2qH0  + lnk * AS2qHL  + lnk2 * AS2qHL2;
+            const Operator AS2gH   = AS2gH0  + lnk * AS2gHL  + lnk2 * AS2gHL2;
+            const Operator AS2HH   = AS2HH0 + AS2HHb0 + lnk * ( AS2HHL + AS2HHbL ) + lnk2 * ( AS2HHL2 + AS2HHbL2 );
             const Operator AS1Hg2  = AS1Hg  * AS1ggH + AS1HH * AS1Hg;
             const Operator AS1ggH2 = AS1ggH * AS1ggH + AS1gH * AS1Hg;
             const Operator AS1gH2  = AS1ggH * AS1gH  + AS1gH * AS1HH;
@@ -349,6 +371,8 @@ namespace apfel
             const Operator AS21ggH = AS2ggH * AS1ggH + AS2gH * AS1Hg;
             const Operator AS21gH  = AS2ggH * AS1gH  + AS2gH * AS1HH;
             const Operator AS21HH  = AS2Hg  * AS1gH  + AS2HH * AS1HH;
+            const Operator AS21qg  = AS2qH  * AS1Hg;
+            const Operator AS21qH  = AS2qH  * AS1HH;
             const Operator AS1Hg3  = AS1Hg  * AS1ggH2 + AS1HH * AS1Hg2;
             const Operator AS1ggH3 = AS1ggH * AS1ggH2 + AS1gH * AS1Hg2;
             const Operator AS1gH3  = AS1ggH * AS1gH2  + AS1gH * AS1HH2;
@@ -358,15 +382,15 @@ namespace apfel
             OM.insert({MatchingBasisQCD::M1,  AS12ggH + AS21ggH - AS1ggH3});
             OM.insert({MatchingBasisQCD::M2,  AS12gH  + AS21gH  - AS1gH3 + nf * AS12gq});
             OM.insert({MatchingBasisQCD::M3,  AS12gH  + AS21gH  - AS1gH3 - AS12gq});
-            OM.insert({MatchingBasisQCD::M4,  AS12Hg  + AS21Hg  - AS1Hg3});
-            OM.insert({MatchingBasisQCD::M5,  AS12HH  + AS21HH  - AS1HH3 + nf * AS12Hq});
-            OM.insert({MatchingBasisQCD::M6,  AS12HH  + AS21HH  - AS1HH3 - AS12Hq});
+            OM.insert({MatchingBasisQCD::M4,  AS12Hg  + AS21Hg  - AS1Hg3 + nf * AS21qg});
+            OM.insert({MatchingBasisQCD::M5,  AS12HH  + AS21HH  - AS1HH3 + nf * ( AS21qH + AS12Hq )});
+            OM.insert({MatchingBasisQCD::M6,  AS12HH  + AS21HH  - AS1HH3 + nf * AS21qH - AS12Hq});
             OM.insert({MatchingBasisQCD::M7,  Zero});
-            OM.insert({MatchingBasisQCD::M8,  AS12Hg  + AS21Hg  - AS1Hg3});
-            OM.insert({MatchingBasisQCD::M9,  AS12HH  + AS21HH  - AS1HH3 + nf * AS12Hq});
+            OM.insert({MatchingBasisQCD::M8,  AS12Hg  + AS21Hg  - AS1Hg3 - AS21qg});
+            OM.insert({MatchingBasisQCD::M9,  AS12HH  + AS21HH  - AS1HH3 + nf * ( AS21qH + AS12Hq )});
             OM.insert({MatchingBasisQCD::M10, Zero});
             OM.insert({MatchingBasisQCD::M11, Zero});
-            OM.insert({MatchingBasisQCD::M12, Zero});
+            OM.insert({MatchingBasisQCD::M12, AS21qH});
             MatchNNNLOb.insert({nf, OM});
           }
 
@@ -621,6 +645,12 @@ namespace apfel
     const Operator AS2ggH0  {g, AS2ggH_0_ome{},   IntEps};
     const Operator AS2ggHL  {g, AS2ggH_L_ome{},   IntEps};
     const Operator AS2ggHL2 {g, AS2ggH_L2_ome{},  IntEps};
+    const Operator AS2qH0   {g, AS2qH_0{},        IntEps};
+    const Operator AS2qHL   {g, AS2qH_L{},        IntEps};
+    const Operator AS2qHL2  {g, AS2qH_L2{},       IntEps};
+    const Operator AS2HHb0  {g, AS2HHb_0{},       IntEps};
+    const Operator AS2HHbL  {g, AS2HHb_L{},       IntEps};
+    const Operator AS2HHbL2 {g, AS2HHb_L2{},      IntEps};
     const Operator AS2qqH0  = ANS2qqH0  + APS2Hq0;
     const Operator AS2qqHL  = ANS2qqHL  + APS2HqL;
     const Operator AS2qqHL2 = ANS2qqHL2 + APS2HqL2;
@@ -628,25 +658,34 @@ namespace apfel
       {
         const double lnk  = LogKth[nf];
         const double lnk2 = lnk * lnk;
+        const Operator AS2gH0  {g, AS2gH_0{nf},  IntEps};
+        const Operator AS2gHL  {g, AS2gH_L{nf},  IntEps};
+        const Operator AS2gHL2 {g, AS2gH_L2{nf}, IntEps};
+        const Operator AS2HH0  {g, AS2HH_0{nf},  IntEps};
+        const Operator AS2HHL  {g, AS2HH_L{nf},  IntEps};
+        const Operator AS2HHL2 {g, AS2HH_L2{nf}, IntEps};
         const Operator ANS2qqH = ANS2qqH0 + lnk * ANS2qqHL + lnk2 * ANS2qqHL2;
         const Operator AS2Hg   = AS2Hg0   + lnk * AS2HgL   + lnk2 * AS2HgL2;
         const Operator AS2gqH  = AS2gqH0  + lnk * AS2gqHL  + lnk2 * AS2gqHL2;
         const Operator AS2ggH  = AS2ggH0  + lnk * AS2ggHL  + lnk2 * AS2ggHL2;
         const Operator AS2qqH  = AS2qqH0  + lnk * AS2qqHL  + lnk2 * AS2qqHL2;
+        const Operator AS2qH   = AS2qH0   + lnk * AS2qHL   + lnk2 * AS2qHL2;
+        const Operator AS2gH   = AS2gH0   + lnk * AS2gHL   + lnk2 * AS2gHL2;
+        const Operator AS2HH   = AS2HH0 + AS2HHb0 + lnk * ( AS2HHL + AS2HHbL ) + lnk2 * ( AS2HHL2 + AS2HHbL2 );
         std::map<int, Operator> OM;
         OM.insert({MatchingBasisQCD::M0,  Zero});
         OM.insert({MatchingBasisQCD::M1,  AS2ggH});
-        OM.insert({MatchingBasisQCD::M2,  nf * AS2gqH});
-        OM.insert({MatchingBasisQCD::M3,  (-1) * AS2gqH});
+        OM.insert({MatchingBasisQCD::M2,  AS2gH + nf * AS2gqH});
+        OM.insert({MatchingBasisQCD::M3,  AS2gH - AS2gqH});
         OM.insert({MatchingBasisQCD::M4,  AS2Hg});
-        OM.insert({MatchingBasisQCD::M5,  nf * AS2qqH});
-        OM.insert({MatchingBasisQCD::M6,  (-1) * AS2qqH});
+        OM.insert({MatchingBasisQCD::M5,  AS2HH + nf * ( AS2qH + AS2qqH )});
+        OM.insert({MatchingBasisQCD::M6,  AS2HH + nf * AS2qH - AS2qqH});
         OM.insert({MatchingBasisQCD::M7,  ANS2qqH});
         OM.insert({MatchingBasisQCD::M8,  AS2Hg});
-        OM.insert({MatchingBasisQCD::M9,  nf * AS2qqH});
+        OM.insert({MatchingBasisQCD::M9,  AS2HH + nf * ( AS2qH + AS2qqH )});
         OM.insert({MatchingBasisQCD::M10, ANS2qqH});
         OM.insert({MatchingBasisQCD::M11, Zero});
-        OM.insert({MatchingBasisQCD::M12, Zero});
+        OM.insert({MatchingBasisQCD::M12, AS2qH});
         MatchNNLO.insert({nf, OM});
       }
 
@@ -764,6 +803,12 @@ namespace apfel
       {
         const double lnk  = LogKth[nf];
         const double lnk2 = lnk * lnk;
+        const Operator AS2gH0  {g, AS2gH_0{nf},  IntEps};
+        const Operator AS2gHL  {g, AS2gH_L{nf},  IntEps};
+        const Operator AS2gHL2 {g, AS2gH_L2{nf}, IntEps};
+        const Operator AS2HH0  {g, AS2HH_0{nf},  IntEps};
+        const Operator AS2HHL  {g, AS2HH_L{nf},  IntEps};
+        const Operator AS2HHL2 {g, AS2HH_L2{nf}, IntEps};
         const Operator AS1Hg   =          lnk * AS1HgL;
         const Operator AS1ggH  =          lnk * AS1ggHL;
         const Operator AS1gH   = AS1gH0 + lnk * AS1gHL;
@@ -772,8 +817,9 @@ namespace apfel
         const Operator AS2ggH  = AS2ggH0 + lnk * AS2ggHL + lnk2 * AS2ggHL2;
         const Operator AS2gqH  = AS2gqH0 + lnk * AS2gqHL + lnk2 * AS2gqHL2;
         const Operator APS2Hq  = APS2Hq0 + lnk * APS2HqL + lnk2 * APS2HqL2;
-        const Operator AS2gH   = Zero;
-        const Operator AS2HH   = Zero;
+        const Operator AS2qH   = AS2qH0  + lnk * AS2qHL  + lnk2 * AS2qHL2;
+        const Operator AS2gH   = AS2gH0  + lnk * AS2gHL  + lnk2 * AS2gHL2;
+        const Operator AS2HH   = AS2HH0 + AS2HHb0 + lnk * ( AS2HHL + AS2HHbL ) + lnk2 * ( AS2HHL2 + AS2HHbL2 );
         const Operator AS1Hg2  = AS1Hg  * AS1ggH + AS1HH * AS1Hg;
         const Operator AS1ggH2 = AS1ggH * AS1ggH + AS1gH * AS1Hg;
         const Operator AS1gH2  = AS1ggH * AS1gH  + AS1gH * AS1HH;
@@ -788,6 +834,8 @@ namespace apfel
         const Operator AS21ggH = AS2ggH * AS1ggH + AS2gH * AS1Hg;
         const Operator AS21gH  = AS2ggH * AS1gH  + AS2gH * AS1HH;
         const Operator AS21HH  = AS2Hg  * AS1gH  + AS2HH * AS1HH;
+        const Operator AS21qg  = AS2qH  * AS1Hg;
+        const Operator AS21qH  = AS2qH  * AS1HH;
         const Operator AS1Hg3  = AS1Hg  * AS1ggH2 + AS1HH * AS1Hg2;
         const Operator AS1ggH3 = AS1ggH * AS1ggH2 + AS1gH * AS1Hg2;
         const Operator AS1gH3  = AS1ggH * AS1gH2  + AS1gH * AS1HH2;
@@ -797,15 +845,15 @@ namespace apfel
         OM.insert({MatchingBasisQCD::M1,  AS12ggH + AS21ggH - AS1ggH3});
         OM.insert({MatchingBasisQCD::M2,  AS12gH  + AS21gH  - AS1gH3 + nf * AS12gq});
         OM.insert({MatchingBasisQCD::M3,  AS12gH  + AS21gH  - AS1gH3 - AS12gq});
-        OM.insert({MatchingBasisQCD::M4,  AS12Hg  + AS21Hg  - AS1Hg3});
-        OM.insert({MatchingBasisQCD::M5,  AS12HH  + AS21HH  - AS1HH3 + nf * AS12Hq});
-        OM.insert({MatchingBasisQCD::M6,  AS12HH  + AS21HH  - AS1HH3 - AS12Hq});
+        OM.insert({MatchingBasisQCD::M4,  AS12Hg  + AS21Hg  - AS1Hg3 + nf * AS21qg});
+        OM.insert({MatchingBasisQCD::M5,  AS12HH  + AS21HH  - AS1HH3 + nf * ( AS21qH + AS12Hq )});
+        OM.insert({MatchingBasisQCD::M6,  AS12HH  + AS21HH  - AS1HH3 + nf * AS21qH - AS12Hq});
         OM.insert({MatchingBasisQCD::M7,  Zero});
-        OM.insert({MatchingBasisQCD::M8,  AS12Hg  + AS21Hg  - AS1Hg3});
-        OM.insert({MatchingBasisQCD::M9,  AS12HH  + AS21HH  - AS1HH3 + nf * AS12Hq});
+        OM.insert({MatchingBasisQCD::M8,  AS12Hg  + AS21Hg  - AS1Hg3 - AS21qg});
+        OM.insert({MatchingBasisQCD::M9,  AS12HH  + AS21HH  - AS1HH3 + nf * ( AS21qH + AS12Hq )});
         OM.insert({MatchingBasisQCD::M10, Zero});
         OM.insert({MatchingBasisQCD::M11, Zero});
-        OM.insert({MatchingBasisQCD::M12, Zero});
+        OM.insert({MatchingBasisQCD::M12, AS21qH});
         MatchNNNLOb.insert({nf, OM});
       }
 
@@ -1042,6 +1090,12 @@ namespace apfel
     const Operator AS2ggH0  {g, AS2ggH_0{},   IntEps};
     const Operator AS2ggHL  {g, AS2ggH_L{},   IntEps};
     const Operator AS2ggHL2 {g, AS2ggH_L2{},  IntEps};
+    const Operator AS2qH0   {g, AS2qH_0{},    IntEps};
+    const Operator AS2qHL   {g, AS2qH_L{},    IntEps};
+    const Operator AS2qHL2  {g, AS2qH_L2{},   IntEps};
+    const Operator AS2HHb0  {g, AS2HHb_0{},   IntEps};
+    const Operator AS2HHbL  {g, AS2HHb_L{},   IntEps};
+    const Operator AS2HHbL2 {g, AS2HHb_L2{},  IntEps};
     const Operator AS2qqH0  = ANS2qqH0  + APS2Hq0;
     const Operator AS2qqHL  = ANS2qqHL  + APS2HqL;
     const Operator AS2qqHL2 = ANS2qqHL2 + APS2HqL2;
@@ -1049,25 +1103,34 @@ namespace apfel
       {
         const double lnk  = LogKth[nf];
         const double lnk2 = lnk * lnk;
+        const Operator AS2gH0  {g, AS2gH_0{nf},  IntEps};
+        const Operator AS2gHL  {g, AS2gH_L{nf},  IntEps};
+        const Operator AS2gHL2 {g, AS2gH_L2{nf}, IntEps};
+        const Operator AS2HH0  {g, AS2HH_0{nf},  IntEps};
+        const Operator AS2HHL  {g, AS2HH_L{nf},  IntEps};
+        const Operator AS2HHL2 {g, AS2HH_L2{nf}, IntEps};
         const Operator ANS2qqH = ANS2qqH0 + lnk * ANS2qqHL + lnk2 * ANS2qqHL2;
         const Operator AS2Hg   = AS2Hg0   + lnk * AS2HgL   + lnk2 * AS2HgL2;
         const Operator AS2gqH  = AS2gqH0  + lnk * AS2gqHL  + lnk2 * AS2gqHL2;
         const Operator AS2ggH  = AS2ggH0  + lnk * AS2ggHL  + lnk2 * AS2ggHL2;
         const Operator AS2qqH  = AS2qqH0  + lnk * AS2qqHL  + lnk2 * AS2qqHL2;
+        const Operator AS2qH   = AS2qH0   + lnk * AS2qHL   + lnk2 * AS2qHL2;
+        const Operator AS2gH   = AS2gH0   + lnk * AS2gHL   + lnk2 * AS2gHL2;
+        const Operator AS2HH   = AS2HH0 + AS2HHb0 + lnk * ( AS2HHL + AS2HHbL ) + lnk2 * ( AS2HHL2 + AS2HHbL2 );
         std::map<int, Operator> OM;
         OM.insert({PhysicalMatchingBasisQCD::ONE,   Zero});
         OM.insert({PhysicalMatchingBasisQCD::KGG,   AS2ggH});
         OM.insert({PhysicalMatchingBasisQCD::KGL,   AS2gqH});
-        OM.insert({PhysicalMatchingBasisQCD::KGH,   Zero});
+        OM.insert({PhysicalMatchingBasisQCD::KGH,   AS2gH});
         OM.insert({PhysicalMatchingBasisQCD::KLG,   Zero});
         OM.insert({PhysicalMatchingBasisQCD::KLL,   ANS2qqH});
         OM.insert({PhysicalMatchingBasisQCD::KLLP,  Zero});
         OM.insert({PhysicalMatchingBasisQCD::KHG,   AS2Hg});
         OM.insert({PhysicalMatchingBasisQCD::KHL,   AS2qqH - ANS2qqH});
-        OM.insert({PhysicalMatchingBasisQCD::KHH,   Zero});
+        OM.insert({PhysicalMatchingBasisQCD::KHH,   AS2HH});
         OM.insert({PhysicalMatchingBasisQCD::KLLm,  ANS2qqH});
         OM.insert({PhysicalMatchingBasisQCD::KLLPm, Zero});
-        OM.insert({PhysicalMatchingBasisQCD::KLH,   Zero});
+        OM.insert({PhysicalMatchingBasisQCD::KLH,   AS2qH});
         MatchNNLO.insert({nf, OM});
       }
 
@@ -1186,6 +1249,12 @@ namespace apfel
           {
             const double lnk  = LogKth[nf];
             const double lnk2 = lnk * lnk;
+            const Operator AS2gH0  {g, AS2gH_0{nf},  IntEps};
+            const Operator AS2gHL  {g, AS2gH_L{nf},  IntEps};
+            const Operator AS2gHL2 {g, AS2gH_L2{nf}, IntEps};
+            const Operator AS2HH0  {g, AS2HH_0{nf},  IntEps};
+            const Operator AS2HHL  {g, AS2HH_L{nf},  IntEps};
+            const Operator AS2HHL2 {g, AS2HH_L2{nf}, IntEps};
             const Operator AS1Hg   =          lnk * AS1HgL;
             const Operator AS1ggH  =          lnk * AS1ggHL;
             const Operator AS1gH   = AS1gH0 + lnk * AS1gHL;
@@ -1194,8 +1263,9 @@ namespace apfel
             const Operator AS2ggH  = AS2ggH0 + lnk * AS2ggHL + lnk2 * AS2ggHL2;
             const Operator AS2gqH  = AS2gqH0 + lnk * AS2gqHL + lnk2 * AS2gqHL2;
             const Operator APS2Hq  = APS2Hq0 + lnk * APS2HqL + lnk2 * APS2HqL2;
-            const Operator AS2gH   = Zero;
-            const Operator AS2HH   = Zero;
+            const Operator AS2qH   = AS2qH0  + lnk * AS2qHL  + lnk2 * AS2qHL2;
+            const Operator AS2gH   = AS2gH0  + lnk * AS2gHL  + lnk2 * AS2gHL2;
+            const Operator AS2HH   = AS2HH0 + AS2HHb0 + lnk * ( AS2HHL + AS2HHbL ) + lnk2 * ( AS2HHL2 + AS2HHbL2 );
             const Operator AS1Hg2  = AS1Hg  * AS1ggH + AS1HH * AS1Hg;
             const Operator AS1ggH2 = AS1ggH * AS1ggH + AS1gH * AS1Hg;
             const Operator AS1gH2  = AS1ggH * AS1gH  + AS1gH * AS1HH;
@@ -1210,6 +1280,8 @@ namespace apfel
             const Operator AS21ggH = AS2ggH * AS1ggH + AS2gH * AS1Hg;
             const Operator AS21gH  = AS2ggH * AS1gH  + AS2gH * AS1HH;
             const Operator AS21HH  = AS2Hg  * AS1gH  + AS2HH * AS1HH;
+            const Operator AS21qg  = AS2qH  * AS1Hg;
+            const Operator AS21qH  = AS2qH  * AS1HH;
             const Operator AS1Hg3  = AS1Hg  * AS1ggH2 + AS1HH * AS1Hg2;
             const Operator AS1ggH3 = AS1ggH * AS1ggH2 + AS1gH * AS1Hg2;
             const Operator AS1gH3  = AS1ggH * AS1gH2  + AS1gH * AS1HH2;
@@ -1219,7 +1291,7 @@ namespace apfel
             OM.insert({PhysicalMatchingBasisQCD::KGG,   AS12ggH + AS21ggH - AS1ggH3});
             OM.insert({PhysicalMatchingBasisQCD::KGL,   AS12gq});
             OM.insert({PhysicalMatchingBasisQCD::KGH,   AS12gH  + AS21gH  - AS1gH3});
-            OM.insert({PhysicalMatchingBasisQCD::KLG,   Zero});
+            OM.insert({PhysicalMatchingBasisQCD::KLG,   AS21qg});
             OM.insert({PhysicalMatchingBasisQCD::KLL,   Zero});
             OM.insert({PhysicalMatchingBasisQCD::KLLP,  Zero});
             OM.insert({PhysicalMatchingBasisQCD::KHG,   AS12Hg  + AS21Hg  - AS1Hg3});
@@ -1227,7 +1299,7 @@ namespace apfel
             OM.insert({PhysicalMatchingBasisQCD::KHH,   AS12HH  + AS21HH  - AS1HH3});
             OM.insert({PhysicalMatchingBasisQCD::KLLm,  Zero});
             OM.insert({PhysicalMatchingBasisQCD::KLLPm, Zero});
-            OM.insert({PhysicalMatchingBasisQCD::KLH,   Zero});
+            OM.insert({PhysicalMatchingBasisQCD::KLH,   AS21qH});
             MatchNNNLOb.insert({nf, OM});
           }
 
@@ -1479,6 +1551,12 @@ namespace apfel
     const Operator AS2ggH0  {g, AS2ggH_0_ome{},   IntEps};
     const Operator AS2ggHL  {g, AS2ggH_L_ome{},   IntEps};
     const Operator AS2ggHL2 {g, AS2ggH_L2_ome{},  IntEps};
+    const Operator AS2qH0   {g, AS2qH_0{},        IntEps};
+    const Operator AS2qHL   {g, AS2qH_L{},        IntEps};
+    const Operator AS2qHL2  {g, AS2qH_L2{},       IntEps};
+    const Operator AS2HHb0  {g, AS2HHb_0{},       IntEps};
+    const Operator AS2HHbL  {g, AS2HHb_L{},       IntEps};
+    const Operator AS2HHbL2 {g, AS2HHb_L2{},      IntEps};
     const Operator AS2qqH0  = ANS2qqH0  + APS2Hq0;
     const Operator AS2qqHL  = ANS2qqHL  + APS2HqL;
     const Operator AS2qqHL2 = ANS2qqHL2 + APS2HqL2;
@@ -1486,25 +1564,34 @@ namespace apfel
       {
         const double lnk  = LogKth[nf];
         const double lnk2 = lnk * lnk;
+        const Operator AS2gH0  {g, AS2gH_0{nf},  IntEps};
+        const Operator AS2gHL  {g, AS2gH_L{nf},  IntEps};
+        const Operator AS2gHL2 {g, AS2gH_L2{nf}, IntEps};
+        const Operator AS2HH0  {g, AS2HH_0{nf},  IntEps};
+        const Operator AS2HHL  {g, AS2HH_L{nf},  IntEps};
+        const Operator AS2HHL2 {g, AS2HH_L2{nf}, IntEps};
         const Operator ANS2qqH = ANS2qqH0 + lnk * ANS2qqHL + lnk2 * ANS2qqHL2;
         const Operator AS2Hg   = AS2Hg0   + lnk * AS2HgL   + lnk2 * AS2HgL2;
         const Operator AS2gqH  = AS2gqH0  + lnk * AS2gqHL  + lnk2 * AS2gqHL2;
         const Operator AS2ggH  = AS2ggH0  + lnk * AS2ggHL  + lnk2 * AS2ggHL2;
         const Operator AS2qqH  = AS2qqH0  + lnk * AS2qqHL  + lnk2 * AS2qqHL2;
+        const Operator AS2qH   = AS2qH0   + lnk * AS2qHL   + lnk2 * AS2qHL2;
+        const Operator AS2gH   = AS2gH0   + lnk * AS2gHL   + lnk2 * AS2gHL2;
+        const Operator AS2HH   = AS2HH0 + AS2HHb0 + lnk * ( AS2HHL + AS2HHbL ) + lnk2 * ( AS2HHL2 + AS2HHbL2 );
         std::map<int, Operator> OM;
         OM.insert({PhysicalMatchingBasisQCD::ONE,   Zero});
         OM.insert({PhysicalMatchingBasisQCD::KGG,   AS2ggH});
         OM.insert({PhysicalMatchingBasisQCD::KGL,   AS2gqH});
-        OM.insert({PhysicalMatchingBasisQCD::KGH,   Zero});
+        OM.insert({PhysicalMatchingBasisQCD::KGH,   AS2gH});
         OM.insert({PhysicalMatchingBasisQCD::KLG,   Zero});
         OM.insert({PhysicalMatchingBasisQCD::KLL,   ANS2qqH});
         OM.insert({PhysicalMatchingBasisQCD::KLLP,  Zero});
         OM.insert({PhysicalMatchingBasisQCD::KHG,   AS2Hg});
         OM.insert({PhysicalMatchingBasisQCD::KHL,   AS2qqH - ANS2qqH});
-        OM.insert({PhysicalMatchingBasisQCD::KHH,   Zero});
+        OM.insert({PhysicalMatchingBasisQCD::KHH,   AS2HH});
         OM.insert({PhysicalMatchingBasisQCD::KLLm,  ANS2qqH});
         OM.insert({PhysicalMatchingBasisQCD::KLLPm, Zero});
-        OM.insert({PhysicalMatchingBasisQCD::KLH,   Zero});
+        OM.insert({PhysicalMatchingBasisQCD::KLH,   AS2qH});
         MatchNNLO.insert({nf, OM});
       }
 
@@ -1620,6 +1707,12 @@ namespace apfel
       {
         const double lnk  = LogKth[nf];
         const double lnk2 = lnk * lnk;
+        const Operator AS2gH0  {g, AS2gH_0{nf},  IntEps};
+        const Operator AS2gHL  {g, AS2gH_L{nf},  IntEps};
+        const Operator AS2gHL2 {g, AS2gH_L2{nf}, IntEps};
+        const Operator AS2HH0  {g, AS2HH_0{nf},  IntEps};
+        const Operator AS2HHL  {g, AS2HH_L{nf},  IntEps};
+        const Operator AS2HHL2 {g, AS2HH_L2{nf}, IntEps};
         const Operator AS1Hg   =          lnk * AS1HgL;
         const Operator AS1ggH  =          lnk * AS1ggHL;
         const Operator AS1gH   = AS1gH0 + lnk * AS1gHL;
@@ -1628,8 +1721,9 @@ namespace apfel
         const Operator AS2ggH  = AS2ggH0 + lnk * AS2ggHL + lnk2 * AS2ggHL2;
         const Operator AS2gqH  = AS2gqH0 + lnk * AS2gqHL + lnk2 * AS2gqHL2;
         const Operator APS2Hq  = APS2Hq0 + lnk * APS2HqL + lnk2 * APS2HqL2;
-        const Operator AS2gH   = Zero;
-        const Operator AS2HH   = Zero;
+        const Operator AS2qH   = AS2qH0  + lnk * AS2qHL  + lnk2 * AS2qHL2;
+        const Operator AS2gH   = AS2gH0  + lnk * AS2gHL  + lnk2 * AS2gHL2;
+        const Operator AS2HH   = AS2HH0 + AS2HHb0 + lnk * ( AS2HHL + AS2HHbL ) + lnk2 * ( AS2HHL2 + AS2HHbL2 );
         const Operator AS1Hg2  = AS1Hg  * AS1ggH + AS1HH * AS1Hg;
         const Operator AS1ggH2 = AS1ggH * AS1ggH + AS1gH * AS1Hg;
         const Operator AS1gH2  = AS1ggH * AS1gH  + AS1gH * AS1HH;
@@ -1644,6 +1738,8 @@ namespace apfel
         const Operator AS21ggH = AS2ggH * AS1ggH + AS2gH * AS1Hg;
         const Operator AS21gH  = AS2ggH * AS1gH  + AS2gH * AS1HH;
         const Operator AS21HH  = AS2Hg  * AS1gH  + AS2HH * AS1HH;
+        const Operator AS21qg  = AS2qH  * AS1Hg;
+        const Operator AS21qH  = AS2qH  * AS1HH;
         const Operator AS1Hg3  = AS1Hg  * AS1ggH2 + AS1HH * AS1Hg2;
         const Operator AS1ggH3 = AS1ggH * AS1ggH2 + AS1gH * AS1Hg2;
         const Operator AS1gH3  = AS1ggH * AS1gH2  + AS1gH * AS1HH2;
@@ -1653,7 +1749,7 @@ namespace apfel
         OM.insert({PhysicalMatchingBasisQCD::KGG,   AS12ggH + AS21ggH - AS1ggH3});
         OM.insert({PhysicalMatchingBasisQCD::KGL,   AS12gq});
         OM.insert({PhysicalMatchingBasisQCD::KGH,   AS12gH  + AS21gH  - AS1gH3});
-        OM.insert({PhysicalMatchingBasisQCD::KLG,   Zero});
+        OM.insert({PhysicalMatchingBasisQCD::KLG,   AS21qg});
         OM.insert({PhysicalMatchingBasisQCD::KLL,   Zero});
         OM.insert({PhysicalMatchingBasisQCD::KLLP,  Zero});
         OM.insert({PhysicalMatchingBasisQCD::KHG,   AS12Hg  + AS21Hg  - AS1Hg3});
@@ -1661,7 +1757,7 @@ namespace apfel
         OM.insert({PhysicalMatchingBasisQCD::KHH,   AS12HH  + AS21HH  - AS1HH3});
         OM.insert({PhysicalMatchingBasisQCD::KLLm,  Zero});
         OM.insert({PhysicalMatchingBasisQCD::KLLPm, Zero});
-        OM.insert({PhysicalMatchingBasisQCD::KLH,   Zero});
+        OM.insert({PhysicalMatchingBasisQCD::KLH,   AS21qH});
         MatchNNNLOb.insert({nf, OM});
       }
 
@@ -1891,6 +1987,12 @@ namespace apfel
     const Operator AS2ggH0  {g, AS2ggH_MSbarMass_0{}, IntEps};
     const Operator AS2ggHL  {g, AS2ggH_MSbarMass_L{}, IntEps};
     const Operator AS2ggHL2 {g, AS2ggH_L2{},          IntEps};
+    const Operator AS2qH0   {g, AS2qH_0{},            IntEps};
+    const Operator AS2qHL   {g, AS2qH_L{},            IntEps};
+    const Operator AS2qHL2  {g, AS2qH_L2{},           IntEps};
+    const Operator AS2HHb0  {g, AS2HHb_0{},           IntEps};
+    const Operator AS2HHbL  {g, AS2HHb_L{},           IntEps};
+    const Operator AS2HHbL2 {g, AS2HHb_L2{},          IntEps};
     const Operator AS2qqH0  = ANS2qqH0  + APS2Hq0;
     const Operator AS2qqHL  = ANS2qqHL  + APS2HqL;
     const Operator AS2qqHL2 = ANS2qqHL2 + APS2HqL2;
@@ -1898,25 +2000,34 @@ namespace apfel
       {
         const double lnk  = LogKth[nf];
         const double lnk2 = lnk * lnk;
+        const Operator AS2gH0  {g, AS2gH_MSbarMass_0{nf}, IntEps};
+        const Operator AS2gHL  {g, AS2gH_MSbarMass_L{nf}, IntEps};
+        const Operator AS2gHL2 {g, AS2gH_L2{nf},          IntEps};
+        const Operator AS2HH0  {g, AS2HH_MSbarMass_0{nf}, IntEps};
+        const Operator AS2HHL  {g, AS2HH_MSbarMass_L{nf}, IntEps};
+        const Operator AS2HHL2 {g, AS2HH_L2{nf},          IntEps};
         const Operator ANS2qqH = ANS2qqH0 + lnk * ANS2qqHL + lnk2 * ANS2qqHL2;
         const Operator AS2Hg   = AS2Hg0   + lnk * AS2HgL   + lnk2 * AS2HgL2;
         const Operator AS2gqH  = AS2gqH0  + lnk * AS2gqHL  + lnk2 * AS2gqHL2;
         const Operator AS2ggH  = AS2ggH0  + lnk * AS2ggHL  + lnk2 * AS2ggHL2;
         const Operator AS2qqH  = AS2qqH0  + lnk * AS2qqHL  + lnk2 * AS2qqHL2;
+        const Operator AS2qH   = AS2qH0   + lnk * AS2qHL   + lnk2 * AS2qHL2;
+        const Operator AS2gH   = AS2gH0   + lnk * AS2gHL   + lnk2 * AS2gHL2;
+        const Operator AS2HH   = AS2HH0 + AS2HHb0 + lnk * ( AS2HHL + AS2HHbL ) + lnk2 * ( AS2HHL2 + AS2HHbL2 );
         std::map<int, Operator> OM;
         OM.insert({MatchingBasisQCD::M0,  Zero});
         OM.insert({MatchingBasisQCD::M1,  AS2ggH});
-        OM.insert({MatchingBasisQCD::M2,  nf * AS2gqH});
-        OM.insert({MatchingBasisQCD::M3,  (-1) * AS2gqH});
+        OM.insert({MatchingBasisQCD::M2,  AS2gH + nf * AS2gqH});
+        OM.insert({MatchingBasisQCD::M3,  AS2gH - AS2gqH});
         OM.insert({MatchingBasisQCD::M4,  AS2Hg});
-        OM.insert({MatchingBasisQCD::M5,  nf * AS2qqH});
-        OM.insert({MatchingBasisQCD::M6,  (-1) * AS2qqH});
+        OM.insert({MatchingBasisQCD::M5,  AS2HH + nf * ( AS2qH + AS2qqH )});
+        OM.insert({MatchingBasisQCD::M6,  AS2HH + nf * AS2qH - AS2qqH});
         OM.insert({MatchingBasisQCD::M7,  ANS2qqH});
         OM.insert({MatchingBasisQCD::M8,  AS2Hg});
-        OM.insert({MatchingBasisQCD::M9,  nf * AS2qqH});
+        OM.insert({MatchingBasisQCD::M9,  AS2HH + nf * ( AS2qH + AS2qqH )});
         OM.insert({MatchingBasisQCD::M10, ANS2qqH});
         OM.insert({MatchingBasisQCD::M11, Zero});
-        OM.insert({MatchingBasisQCD::M12, Zero});
+        OM.insert({MatchingBasisQCD::M12, AS2qH});
         MatchNNLO.insert({nf, OM});
       }
 

@@ -408,6 +408,305 @@ namespace apfel
     double Singular(double const& x) const;
     double Local(double const& x)    const;
   };
+
+  /**
+   * @brief O(&alpha;<SUB>s</SUB><SUP>2</SUP>) constant term of the
+   * matching of the gluon from the heavy quark. See V. Bertone,
+   * "Heavy-quark-initiated matching conditions for parton
+   * distributions at two loops", in preparation.
+   */
+  class AS2gH_0: public Expression
+  {
+  public:
+    /**
+     * @brief The AS2gH_0 constructor
+     * @param nf: number of light flavours
+     */
+    AS2gH_0(int const& nf);
+    double Regular(double const& x) const;
+  private:
+    int const _nf;
+  };
+
+  /**
+   * @brief O(&alpha;<SUB>s</SUB><SUP>2</SUP>) constant term of the
+   * matching of the gluon from the heavy quark. It includes the
+   * correction to account for MSbar masses (see Eq. (2.31) of
+   * https://arxiv.org/pdf/1605.01946).
+   */
+  class AS2gH_MSbarMass_0: public Expression
+  {
+  public:
+    /**
+     * @brief The AS2gH_MSbarMass_0 constructor
+     * @param nf: number of light flavours
+     */
+    AS2gH_MSbarMass_0(int const& nf);
+    double Regular(double const& x) const;
+  private:
+    double  const _h1;
+    AS2gH_0 const _AS2gH_0;
+    AS1gH_L const _AS1gH_L;
+  };
+
+  /**
+   * @brief O(&alpha;<SUB>s</SUB><SUP>2</SUP>) term proportional to
+   * ln(&mu;<SUP>2</SUP>/m<SUP>2</SUP>) of the
+   * matching of the gluon from the heavy quark. See V. Bertone,
+   * "Heavy-quark-initiated matching conditions for parton
+   * distributions at two loops", in preparation.
+   */
+  class AS2gH_L: public Expression
+  {
+  public:
+    /**
+     * @brief The AS2gH_L constructor
+     * @param nf: number of light flavours
+     */
+    AS2gH_L(int const& nf);
+    double Regular(double const& x) const;
+  private:
+    int const _nf;
+  };
+
+  /**
+   * @brief O(&alpha;<SUB>s</SUB><SUP>2</SUP>) term proportional to
+   * ln(&mu;<SUP>2</SUP>/m<SUP>2</SUP>) of the
+   * matching of the gluon from the heavy quark. It includes the
+   * correction to account for MSbar masses (see Eq. (2.31) of
+   * https://arxiv.org/pdf/1605.01946).
+   */
+  class AS2gH_MSbarMass_L: public Expression
+  {
+  public:
+    /**
+     * @brief The AS2gH_MSbarMass_L constructor
+     * @param nf: number of light flavours
+     */
+    AS2gH_MSbarMass_L(int const& nf);
+    double Regular(double const& x) const;
+  private:
+    double  const _h1;
+    AS2gH_L const _AS2gH_L;
+    AS1gH_L const _AS1gH_L;
+  };
+
+  /**
+   * @brief O(&alpha;<SUB>s</SUB><SUP>2</SUP>) term proportional to
+   * ln<SUP>2</SUP>(&mu;<SUP>2</SUP>/m<SUP>2</SUP>) of the
+   * matching of the gluon from the heavy quark. See V. Bertone,
+   * "Heavy-quark-initiated matching conditions for parton
+   * distributions at two loops", in preparation.
+   */
+  class AS2gH_L2: public Expression
+  {
+  public:
+    /**
+     * @brief The AS2gH_L2 constructor
+     * @param nf: number of light flavours
+     */
+    AS2gH_L2(int const& nf);
+    double Regular(double const& x) const;
+  private:
+    int const _nf;
+  };
+
+  /**
+   * @brief O(&alpha;<SUB>s</SUB><SUP>2</SUP>) constant term of the
+   * matching of the light quark plus antiquark, for a single light
+   * flavour, from the heavy quark. See V. Bertone,
+   * "Heavy-quark-initiated matching conditions for parton
+   * distributions at two loops", in preparation.
+   */
+  class AS2qH_0: public Expression
+  {
+  public:
+    AS2qH_0();
+    double Regular(double const& x) const;
+  };
+
+  /**
+   * @brief O(&alpha;<SUB>s</SUB><SUP>2</SUP>) term proportional to
+   * ln(&mu;<SUP>2</SUP>/m<SUP>2</SUP>) of the
+   * matching of the light quark plus antiquark, for a single light
+   * flavour, from the heavy quark. See V. Bertone,
+   * "Heavy-quark-initiated matching conditions for parton
+   * distributions at two loops", in preparation.
+   */
+  class AS2qH_L: public Expression
+  {
+  public:
+    AS2qH_L();
+    double Regular(double const& x) const;
+  };
+
+  /**
+   * @brief O(&alpha;<SUB>s</SUB><SUP>2</SUP>) term proportional to
+   * ln<SUP>2</SUP>(&mu;<SUP>2</SUP>/m<SUP>2</SUP>) of the
+   * matching of the light quark plus antiquark, for a single light
+   * flavour, from the heavy quark. See V. Bertone,
+   * "Heavy-quark-initiated matching conditions for parton
+   * distributions at two loops", in preparation.
+   */
+  class AS2qH_L2: public Expression
+  {
+  public:
+    AS2qH_L2();
+    double Regular(double const& x) const;
+  };
+
+  /**
+   * @brief O(&alpha;<SUB>s</SUB><SUP>2</SUP>) constant term of the
+   * heavy-quark-to-heavy-quark matching. See V. Bertone,
+   * "Heavy-quark-initiated matching conditions for parton
+   * distributions at two loops", in preparation.
+   */
+  class AS2HH_0: public Expression
+  {
+  public:
+    /**
+     * @brief The AS2HH_0 constructor
+     * @param nf: number of light flavours
+     */
+    AS2HH_0(int const& nf);
+    double Regular(double const& x)  const;
+    double Singular(double const& x) const;
+    double Local(double const& x)    const;
+  private:
+    int const _nf;
+  };
+
+  /**
+   * @brief O(&alpha;<SUB>s</SUB><SUP>2</SUP>) constant term of the
+   * heavy-quark-to-heavy-quark matching. It includes the
+   * correction to account for MSbar masses (see Eq. (2.31) of
+   * https://arxiv.org/pdf/1605.01946).
+   */
+  class AS2HH_MSbarMass_0: public Expression
+  {
+  public:
+    /**
+     * @brief The AS2HH_MSbarMass_0 constructor
+     * @param nf: number of light flavours
+     */
+    AS2HH_MSbarMass_0(int const& nf);
+    double Regular(double const& x)  const;
+    double Singular(double const& x) const;
+    double Local(double const& x)    const;
+  private:
+    double  const _h1;
+    AS2HH_0 const _AS2HH_0;
+    AS1HH_L const _AS1HH_L;
+  };
+
+  /**
+   * @brief O(&alpha;<SUB>s</SUB><SUP>2</SUP>) term proportional to
+   * ln(&mu;<SUP>2</SUP>/m<SUP>2</SUP>) of the
+   * heavy-quark-to-heavy-quark matching. See V. Bertone,
+   * "Heavy-quark-initiated matching conditions for parton
+   * distributions at two loops", in preparation.
+   */
+  class AS2HH_L: public Expression
+  {
+  public:
+    /**
+     * @brief The AS2HH_L constructor
+     * @param nf: number of light flavours
+     */
+    AS2HH_L(int const& nf);
+    double Regular(double const& x)  const;
+    double Singular(double const& x) const;
+    double Local(double const& x)    const;
+  private:
+    int const _nf;
+  };
+
+  /**
+   * @brief O(&alpha;<SUB>s</SUB><SUP>2</SUP>) term proportional to
+   * ln(&mu;<SUP>2</SUP>/m<SUP>2</SUP>) of the
+   * heavy-quark-to-heavy-quark matching. It includes the
+   * correction to account for MSbar masses (see Eq. (2.31) of
+   * https://arxiv.org/pdf/1605.01946).
+   */
+  class AS2HH_MSbarMass_L: public Expression
+  {
+  public:
+    /**
+     * @brief The AS2HH_MSbarMass_L constructor
+     * @param nf: number of light flavours
+     */
+    AS2HH_MSbarMass_L(int const& nf);
+    double Regular(double const& x)  const;
+    double Singular(double const& x) const;
+    double Local(double const& x)    const;
+  private:
+    double  const _h1;
+    AS2HH_L const _AS2HH_L;
+    AS1HH_L const _AS1HH_L;
+  };
+
+  /**
+   * @brief O(&alpha;<SUB>s</SUB><SUP>2</SUP>) term proportional to
+   * ln<SUP>2</SUP>(&mu;<SUP>2</SUP>/m<SUP>2</SUP>) of the
+   * heavy-quark-to-heavy-quark matching. See V. Bertone,
+   * "Heavy-quark-initiated matching conditions for parton
+   * distributions at two loops", in preparation.
+   */
+  class AS2HH_L2: public Expression
+  {
+  public:
+    /**
+     * @brief The AS2HH_L2 constructor
+     * @param nf: number of light flavours
+     */
+    AS2HH_L2(int const& nf);
+    double Regular(double const& x)  const;
+    double Singular(double const& x) const;
+    double Local(double const& x)    const;
+  private:
+    int const _nf;
+  };
+
+  /**
+   * @brief O(&alpha;<SUB>s</SUB><SUP>2</SUP>) constant term of the
+   * heavy-quark-to-heavy-antiquark matching. See V. Bertone,
+   * "Heavy-quark-initiated matching conditions for parton
+   * distributions at two loops", in preparation.
+   */
+  class AS2HHb_0: public Expression
+  {
+  public:
+    AS2HHb_0();
+    double Regular(double const& x) const;
+  };
+
+  /**
+   * @brief O(&alpha;<SUB>s</SUB><SUP>2</SUP>) term proportional to
+   * ln(&mu;<SUP>2</SUP>/m<SUP>2</SUP>) of the
+   * heavy-quark-to-heavy-antiquark matching. See V. Bertone,
+   * "Heavy-quark-initiated matching conditions for parton
+   * distributions at two loops", in preparation.
+   */
+  class AS2HHb_L: public Expression
+  {
+  public:
+    AS2HHb_L();
+    double Regular(double const& x) const;
+  };
+
+  /**
+   * @brief O(&alpha;<SUB>s</SUB><SUP>2</SUP>) term proportional to
+   * ln<SUP>2</SUP>(&mu;<SUP>2</SUP>/m<SUP>2</SUP>) of the
+   * heavy-quark-to-heavy-antiquark matching. See V. Bertone,
+   * "Heavy-quark-initiated matching conditions for parton
+   * distributions at two loops", in preparation.
+   */
+  class AS2HHb_L2: public Expression
+  {
+  public:
+    AS2HHb_L2();
+    double Regular(double const& x) const;
+  };
   ///@}
 
   /**

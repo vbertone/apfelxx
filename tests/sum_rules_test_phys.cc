@@ -102,7 +102,7 @@ int main()
       std::cout << "  * MSR1 = " << xmin * (( K.at(apfel::PhysicalMatchingBasisQCD::KGG) + nf * K.at(apfel::PhysicalMatchingBasisQCD::KLG) + K.at(apfel::PhysicalMatchingBasisQCD::KHG) ) * MSRDist).Evaluate(xmin) << std::endl;
       std::cout << "  * MSR2 = " << xmin * (( K.at(apfel::PhysicalMatchingBasisQCD::KGL) + K.at(apfel::PhysicalMatchingBasisQCD::KLL)
                                               + nf * K.at(apfel::PhysicalMatchingBasisQCD::KLLP) + K.at(apfel::PhysicalMatchingBasisQCD::KHL) ) * MSRDist).Evaluate(xmin) << std::endl;
-      std::cout << "  * MSR3 (intrinsic heavy flavour) = " << xmin * (( K.at(apfel::PhysicalMatchingBasisQCD::KGH) + K.at(apfel::PhysicalMatchingBasisQCD::KHH) ) * MSRDist).Evaluate(xmin) << std::endl;
+      std::cout << "  * MSR3 (intrinsic heavy flavour) = " << xmin * (( K.at(apfel::PhysicalMatchingBasisQCD::KGH) + K.at(apfel::PhysicalMatchingBasisQCD::KHH) + nf * K.at(apfel::PhysicalMatchingBasisQCD::KLH) ) * MSRDist).Evaluate(xmin) << std::endl;
       std::cout << "- Valence sum rule: " << std::endl;
       std::cout << "  * VSR1 = " << (K.at(apfel::PhysicalMatchingBasisQCD::KLLm) * VSRDist).Evaluate(xmin) << std::endl;
       std::cout << "  * VSR2 = " << (K.at(apfel::PhysicalMatchingBasisQCD::KLLPm) * VSRDist).Evaluate(xmin) << std::endl;

@@ -60,6 +60,7 @@ namespace apfel
         _rules[i].push_back({KNSq, i, 1});
         for (int j : LightQuarksPlus)
           _rules[i].push_back({Kqqp, j, 1});
+        _rules[i].push_back({KqQ, ih, 1});
       }
 
     // Gluon

@@ -3780,17 +3780,64 @@ namespace apfel
         const Set<Operator> MatchUp = Match(true, nf);
         std::map<int, Operator> Up = MatchUp.GetObjects();
 
-        // Define the heavy-initiated elements as A_HH = 1 / ( 1 - as *
-        // A_HH^(1) ) and A_gH = as * A_gH^(1) * A_HH. This makes the
-        // matching matrix safely invertible and conserves momentum.
+        // Redefine the heavy-initiated elements of the matching matrix
+        // according to Eq. (4.53) of
+        // docs/latex/pdf/StructureFunctions.pdf:
+        //
+        //   A_HH = 1 / ( 1 - as * A_HH^(1) - as^2 * ( A_HH^(2) - A_HH^(1) * A_HH^(1) ) ),
+        //   A_gH = ( as * A_gH^(1) + as^2 * ( A_gH^(2) - A_gH^(1) * A_HH^(1) ) ) * A_HH,
+        //   A_qH = as^2 * A_qH^(2) * A_HH,
+        //
+        // where A_qH refers to a single light flavour. This makes the
+        // matching matrix safely invertible and conserves momentum. The
+        // terms proportional to as^2 are included from NNLO on.
         if (PerturbativeOrder > 0)
           {
-            const double cp = AlphasTh.at(thr.first) / FourPi;
-            const Set<Operator>& M1 = DglapObj.at(nf).MatchingConditions.at(1);
-            Operator AHH = Id - cp * M1.at(MatchingBasisQCD::M5);
+            const double cp  = AlphasTh.at(thr.first) / FourPi;
+            const double cp2 = cp * cp;
+            const std::map<int, Set<Operator>>& mc = DglapObj.at(nf).MatchingConditions;
+
+            // Truncated elements
+            const Operator AgH1 = mc.at(1).at(MatchingBasisQCD::M2);
+            const Operator AHH1 = mc.at(1).at(MatchingBasisQCD::M5);
+            Operator dAgH = ( - cp ) * AgH1;
+            Operator dAHH = ( - cp ) * AHH1;
+            Operator dAqH = Zero;
+
+            // Inverse of A_HH, and A_gH and A_qH divided by A_HH
+            Operator AHH = Id - cp * AHH1;
+            Operator RgH = cp * AgH1;
+            Operator RqH = Zero;
+            if (PerturbativeOrder > 1)
+              {
+                // Extract the heavy-initiated coefficients by combining
+                // the operands in such a way that the light-initiated
+                // ones cancel.
+                const Operator AqH2 = mc.at(2).at(MatchingBasisQCD::M12);
+                const Operator AgH2 = ( 1. / ( nf + 1 ) ) * ( mc.at(2).at(MatchingBasisQCD::M2) + nf * mc.at(2).at(MatchingBasisQCD::M3) );
+                const Operator AHH2 = ( 1. / ( nf + 1 ) ) * ( mc.at(2).at(MatchingBasisQCD::M5) + nf * mc.at(2).at(MatchingBasisQCD::M6) ) - nf * AqH2;
+                dAgH -= cp2 * AgH2;
+                dAHH -= cp2 * AHH2;
+                dAqH -= cp2 * AqH2;
+                AHH  -= cp2 * ( AHH2 - AHH1 * AHH1 );
+                RgH  += cp2 * ( AgH2 - AgH1 * AHH1 );
+                RqH  += cp2 * AqH2;
+              }
             AHH.Invert();
-            for (int k : {MatchingBasisQCD::M2, MatchingBasisQCD::M3, MatchingBasisQCD::M5, MatchingBasisQCD::M6, MatchingBasisQCD::M9})
-              Up.at(k) += cp * M1.at(k) * ( AHH - Id );
+
+            // Differences with respect to the truncated elements
+            dAgH += RgH * AHH;
+            dAHH += AHH - Id;
+            dAqH += RqH * AHH;
+
+            // Correct the operands
+            const Operator dASH = dAHH + nf * dAqH;
+            Up.at(MatchingBasisQCD::M2)  += dAgH;
+            Up.at(MatchingBasisQCD::M3)  += dAgH;
+            Up.at(MatchingBasisQCD::M5)  += dASH;
+            Up.at(MatchingBasisQCD::M6)  += dASH;
+            Up.at(MatchingBasisQCD::M9)  += dASH;
+            Up.at(MatchingBasisQCD::M12) += dAqH;
           }
 
         // Matching matrix in the evolution basis
