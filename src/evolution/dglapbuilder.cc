@@ -3484,7 +3484,7 @@ namespace apfel
       {
         const Operator O1nsp{g, P1transnsp{nf}, IntEps};
         const Operator O1nsm{g, P1transnsm{nf}, IntEps};
-        const Operator O1gg {g, P0transgg{nf},  IntEps};
+        const Operator O1gg {g, P1transgg{nf},  IntEps};
         std::map<int, Operator> OM;
         OM.insert({EvolutionBasisQCD::PNSP, O1nsp});
         OM.insert({EvolutionBasisQCD::PNSM, O1nsm});
@@ -3591,6 +3591,7 @@ namespace apfel
     MatchLO.insert({MatchingBasisQCD::M7,  Zero});
     MatchLO.insert({MatchingBasisQCD::M8,  Zero});
     MatchLO.insert({MatchingBasisQCD::M9,  Zero});
+    MatchLO.insert({MatchingBasisQCD::M10, Zero});
     MatchLO.insert({MatchingBasisQCD::M11, Zero});
     MatchLO.insert({MatchingBasisQCD::M12, Zero});
 
@@ -4211,7 +4212,9 @@ namespace apfel
       asTh.insert({nf, Alphas(Thresholds[nf-1] * ( 1 + eps8 ) ) / FourPi});
 
     // Create splitting functions and matching conditions lambda
-    // functions according to the requested perturbative order.
+    // functions according to the requested perturbative order. The
+    // matching from nf to nf + 1 flavours belongs to the objects with nf
+    // flavours, that are thus evaluated right below the threshold.
     std::function<Set<Operator>(int const&, double const&)> SplittingFunctions;
     std::function<Set<Operator>(bool const&, int const&)>   MatchingConditions;
     if (PerturbativeOrder == 0)
@@ -4224,7 +4227,7 @@ namespace apfel
         };
         MatchingConditions = [=] (bool const&, int const& nf) -> Set<Operator>
         {
-          return DglapObj(Thresholds[nf-1]).MatchingConditions.at(0);
+          return DglapObj(Thresholds[nf] * ( 1 - eps8 )).MatchingConditions.at(0);
         };
       }
     else if (PerturbativeOrder == 1)
@@ -4239,7 +4242,7 @@ namespace apfel
         MatchingConditions = [=] (bool const& Up, int const& nf) -> Set<Operator>
         {
           const double cp = asTh.at(nf+1);
-          const auto& mc = DglapObj(Thresholds[nf-1]).MatchingConditions;
+          const auto& mc = DglapObj(Thresholds[nf] * ( 1 - eps8 )).MatchingConditions;
           return mc.at(0) + (Up ? 1 : -1) * cp * mc.at(1);
         };
       }
@@ -4255,8 +4258,8 @@ namespace apfel
         MatchingConditions = [=] (bool const& Up, int const& nf) -> Set<Operator>
         {
           const double cp = asTh.at(nf+1);
-          const auto& mc = DglapObj(Thresholds[nf-1]).MatchingConditions;
-          return mc.at(0) + (Up ? 1 : -1) * cp * ( mc.at(1) + cp * mc.at(2) );
+          const auto& mc = DglapObj(Thresholds[nf] * ( 1 - eps8 )).MatchingConditions;
+          return mc.at(0) + (Up ? 1 : -1) * cp * ( mc.at(1) + cp * ( mc.at(2) - (Up ? 0 : 1) * mc.at(-2) ) );
         };
       }
     else if (PerturbativeOrder == 3)
@@ -4271,8 +4274,8 @@ namespace apfel
         MatchingConditions = [=] (bool const& Up, int const& nf) -> Set<Operator>
         {
           const double cp = asTh.at(nf+1);
-          const auto& mc = DglapObj(Thresholds[nf-1]).MatchingConditions;
-          return mc.at(0) + (Up ? 1 : -1) * cp * ( mc.at(1) + cp * mc.at(2) );
+          const auto& mc = DglapObj(Thresholds[nf] * ( 1 - eps8 )).MatchingConditions;
+          return mc.at(0) + (Up ? 1 : -1) * cp * ( mc.at(1) + cp * ( ( mc.at(2) - (Up ? 0 : 1) * mc.at(-2) ) + cp * ( mc.at(3) - (Up ? 0 : 1) * mc.at(-3) ) ) );
         };
       }
 
@@ -4292,7 +4295,9 @@ namespace apfel
                                                   int                                                                const& nsteps)
   {
     // Create splitting functions and matching conditions lambda
-    // functions.
+    // functions. The matching from nf to nf + 1 flavours belongs to the
+    // objects with nf flavours, that are thus evaluated right below the
+    // threshold.
     const std::function<Set<Operator>(int const&, double const&)> SplittingFunctions = [=] (int const&, double const& t) -> Set<Operator>
     {
       const double mu = exp(t / 2);
@@ -4300,7 +4305,7 @@ namespace apfel
     };
     const std::function<Set<Operator>(bool const&, int const&)> MatchingConditions = [=] (bool const&, int const& nf) -> Set<Operator>
     {
-      return DglapObj(Thresholds[nf-1] + eps6).MatchingConditions.at(0);
+      return DglapObj(Thresholds[nf] * ( 1 - eps8 )).MatchingConditions.at(0);
     };
 
     // Create set of initial distributions

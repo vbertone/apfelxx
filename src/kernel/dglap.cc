@@ -5,6 +5,7 @@
 //
 
 #include "apfel/dglap.h"
+#include "apfel/constants.h"
 #include "apfel/tools.h"
 
 namespace apfel
@@ -37,8 +38,9 @@ namespace apfel
     // the same objects of the input set of functions 'f'.
     Set<T> MO = MC * Set<T> {MC.GetMap(), f.GetObjects()};
 
-    // Set for 'MO' the convolution map of the next evolution step
-    MO.SetMap(_SplittingFunctions((Up ? nf + 1 : nf - 1), 4).GetMap());
+    // Set for 'MO' the convolution map of the next evolution step,
+    // i.e. that right above (below) the threshold.
+    MO.SetMap(_SplittingFunctions((Up ? nf + 1 : nf - 1), this->_LogThresholds2[(Up ? nf : nf - 1)] + (Up ? 1 : -1) * eps8).GetMap());
 
     return MO;
   }
