@@ -8,6 +8,10 @@
 #include "apfel/betaqcd.h"
 #include "apfel/gammak.h"
 #include "apfel/constants.h"
+#include "apfel/specialfunctions.h"
+
+#include <cmath>
+#include <algorithm>
 
 namespace apfel
 {
@@ -27,6 +31,30 @@ namespace apfel
   double KCS10(int const& nf)
   {
     return CA * ( 28 * zeta3 - 808. / 27. ) + 224 * TR * nf / 27;
+  }
+
+  //_________________________________________________________________________
+  double KCS10m(double const& mb)
+  {
+    // The Meijer G-functions of the reference are written as an
+    // integral over the invariant mass 2 * mh * cosh(u) of the
+    // heavy-quark pair, computed with the trapezoidal rule that
+    // converges exponentially.
+    const double h = std::min(0.25, 0.3 / sqrt(mb));
+    double integ = 0;
+    double term  = 1;
+    for (int k = 1; term > 1e-18 * integ; k++)
+      {
+        const double ch  = cosh(k * h);
+        const double ch2 = ch * ch;
+        term   = ( 1 - 1 / ch2 ) * ( 1 + 0.5 / ch2 ) * besselk0(2 * mb * ch);
+        integ += term;
+      }
+    integ *= 2 * h;
+
+    // ln(mh^2/mub^2)
+    const double L = 2 * ( log(mb / 2) + emc );
+    return TR * ( - 8 * L * L / 3 - 80 * L / 9 - 224. / 27 + 32 * integ / 3 );
   }
 
   //_________________________________________________________________________

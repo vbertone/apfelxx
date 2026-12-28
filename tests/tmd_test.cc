@@ -57,8 +57,9 @@ int main()
   const double x1 = Q * exp(y) / Vs;
   const double x2 = Q / exp(y) / Vs;
 
-  // Build evolved TMD PDFs
+  // Build evolved TMD PDFs, massless and with heavy-quark mass effects
   const auto EvTMDPDFs = BuildTmdPDFs(TmdObj, CollPDFs, Alphas, LogAcc);
+  const auto EvTMDPDFsMassive = BuildTmdPDFsMassive(TmdObj, CollPDFs, Alphas, LogAcc);
   //const auto EvTMDPDFs = BuildTmdPDFsWithTMCs(TmdObj, CollPDFs, Alphas, LogAcc, apfel::ProtonMass);
 
   // Get Drell-Yan hard-factor function
@@ -98,6 +99,22 @@ int main()
     return b * ( lumi - lumimax );
   };
 
+  // Same as above with heavy-quark mass effects
+  const std::map<int,apfel::Distribution> xFm = QCDEvToPhys(EvTMDPDFsMassive(2 * exp( - apfel::emc), Q, Q * Q).GetObjects());
+  double lumimaxm = 0;
+  for (int i = 1; i <= nf; i++)
+    lumimaxm += Bq[i-1] * ( xFm.at(i).Evaluate(x1) * xFm.at(-i).Evaluate(x2) + xFm.at(-i).Evaluate(x1) * xFm.at(i).Evaluate(x2) );
+
+  const std::function<double(double const&)> TMDLumibMassive = [=] (double const& b) -> double
+  {
+    const double bstar = std::max(b / sqrt( 1 + pow(b / 2 / exp( - apfel::emc), 2) ), 1e-4);
+    const std::map<int,apfel::Distribution> xF = QCDEvToPhys(EvTMDPDFsMassive(bstar, Q, Q * Q).GetObjects());
+    double lumi = 0;
+    for (int i = 1; i <= nf; i++)
+      lumi += Bq[i-1] * ( xF.at(i).Evaluate(x1) * xF.at(-i).Evaluate(x2) + xF.at(-i).Evaluate(x1) * xF.at(i).Evaluate(x2) );
+    return b * ( lumi - lumimaxm );
+  };
+
   // Double exponential quadrature
   //apfel::DoubleExponentialQuadrature DEObj{};
   apfel::OgataQuadrature DEObj{};
@@ -106,7 +123,7 @@ int main()
   apfel::TwoBodyPhaseSpace ps{20, -1, 2.4};
 
   // Compute predictions
-  const int nqT = 100;
+  const int nqT = 50;
   const double qTmin = 0.01;
   const double qTmax = 30;
   const double qTstp = ( qTmax - qTmin ) / ( nqT - 1 );
@@ -115,12 +132,14 @@ int main()
             << "       y        "
             << "      qT        "
             << " cross section  "
+            << " massive c. s.  "
             << " PS red. fact.  "
             << "PV PS red. fact."
             << std::endl;
   for (double qT = qTmin; qT <= qTmax; qT += qTstp)
     std::cout << Q << "\t" << y << "\t" << qT << "\t"
               << apfel::ConvFact * qT * 8 * M_PI * pow(apfel::alphaem, 2) * hcs / pow(Q, 3) / 9 * DEObj.transform(TMDLumib, qT) << "\t"
+              << apfel::ConvFact * qT * 8 * M_PI * pow(apfel::alphaem, 2) * hcs / pow(Q, 3) / 9 * DEObj.transform(TMDLumibMassive, qT) << "\t"
               << ps.PhaseSpaceReduction(Q, y, qT) << "\t"
               << ps.ParityViolatingPhaseSpaceReduction(Q, y, qT) << "\t"
               << std::endl;

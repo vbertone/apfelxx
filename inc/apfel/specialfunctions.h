@@ -109,6 +109,24 @@ namespace apfel
   double digamma(double const& x);
 
   /**
+   * @brief Modified Bessel function of the second kind \f$K_0(x)\f$
+   * @param x: real positive argument
+   * @return \f$K_0(x)\f$
+   * @note Implementation based on Eqs. (10.31.2) and (10.32.9) of
+   * https://dlmf.nist.gov/10.
+   */
+  double besselk0(double const& x);
+
+  /**
+   * @brief Modified Bessel function of the second kind \f$K_1(x)\f$
+   * @param x: real positive argument
+   * @return \f$K_1(x)\f$
+   * @note Implementation based on Eqs. (10.31.1) and (10.32.9) of
+   * https://dlmf.nist.gov/10.
+   */
+  double besselk1(double const& x);
+
+  /**
    * @brief Function that returns the index to be used with
    * unidimensional arrays returned by hplog_.
    * @param w: the packed vector of weights

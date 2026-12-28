@@ -26,7 +26,7 @@ LDFLAGS  += $(LHAPDFINCS) $(APFELPPINCS) $(NANPARINCS) $(APFELINCS)
 CLIBS += $(LHAPDFLIBS) $(APFELPPLIBS) $(NANPARLIBS) $(APFELLIBS)
 
 install : all
-all : logs FOvsAsy FONLL EvolutionFactor LeptonicModulation PhaseSpaceRedFactor PhaseSpacePowerCorrs NewPrescription Alphas PDFs InterpolationFunctions Yterm #fNP
+all : logs FOvsAsy FONLL EvolutionFactor LeptonicModulation PhaseSpaceRedFactor PhaseSpacePowerCorrs NewPrescription Alphas PDFs InterpolationFunctions Yterm MassiveDY #fNP
 
 logs: logs.o
 	$(CXX) $(LDFLAGS) -o $@ $< $(CLIBS)
@@ -67,6 +67,9 @@ InterpolationFunctions: InterpolationFunctions.o
 Yterm: Yterm.o 
 	$(CXX) $(LDFLAGS) -o $@ $< $(CLIBS)
 
+MassiveDY: MassiveDY.o
+	$(CXX) $(LDFLAGS) -o $@ $< $(CLIBS)
+
 .SUFFIXES : .cxx .o .f .c
 
 .cxx.o:	 
@@ -76,5 +79,5 @@ Yterm: Yterm.o
 	$(F77)  -c $< 
 
 clean:
-	rm -rf *.lo *.o *.la *~ logs FOvsAsy FONLL EvolutionFactor LeptonicModulation PhaseSpaceRedFactor PhaseSpacePowerCorrs NewPrescription Alphas PDFs InterpolationFunctions Yterm #fNP
+	rm -rf *.lo *.o *.la *~ logs FOvsAsy FONLL EvolutionFactor LeptonicModulation PhaseSpaceRedFactor PhaseSpacePowerCorrs NewPrescription Alphas PDFs InterpolationFunctions Yterm MassiveDY #fNP
 

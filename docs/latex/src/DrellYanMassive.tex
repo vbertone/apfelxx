@@ -1,0 +1,322 @@
+
+%% LyX 2.0.3 created this file.  For more info, see http://www.lyx.org/.
+%% Do not edit unless you really know what you are doing.
+\documentclass[twoside,english]{paper}
+\usepackage{lmodern}
+\renewcommand{\ttdefault}{lmtt}
+\usepackage[T1]{fontenc}
+\usepackage[latin9]{inputenc}
+\usepackage[a4paper]{geometry}
+\geometry{verbose,tmargin=3cm,bmargin=2.5cm,lmargin=2cm,rmargin=2cm}
+\usepackage{color}
+\usepackage{babel}
+\usepackage{float}
+\usepackage{bm}
+\usepackage{amsthm}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{graphicx}
+\usepackage{esint}
+\usepackage[unicode=true,pdfusetitle,
+ bookmarks=true,bookmarksnumbered=false,bookmarksopen=false,
+ breaklinks=false,pdfborder={0 0 0},backref=false,colorlinks=false]
+ {hyperref}
+\usepackage{breakurl}
+\usepackage{mathrsfs}
+
+\makeatletter
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%% LyX specific LaTeX commands.
+%% Because html converters don't know tabularnewline
+\providecommand{\tabularnewline}{\\}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%% Textclass specific LaTeX commands.
+\numberwithin{equation}{section}
+\numberwithin{figure}{section}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%% User specified LaTeX commands.
+\usepackage{babel}
+
+\@ifundefined{showcaptionsetup}{}{%
+ \PassOptionsToPackage{caption=false}{subfig}}
+\usepackage{subfig}
+\makeatother
+
+\begin{document}
+
+\title{Heavy-quark mass effects in the Drell-Yan \texorpdfstring{$q_T$}{qT} spectrum}
+
+\author{Valerio Bertone}
+
+\maketitle
+
+\tableofcontents{}
+
+\section{Where the masses enter}
+
+In TMD factorisation, the Drell-Yan cross section differential in the
+invariant mass $Q$, rapidity $y$, and transverse momentum $q_T$ of the
+lepton pair reads:
+\begin{equation}\label{eq:crosssection}
+  \frac{d\sigma}{dQ dy dq_T} =
+  \frac{8\pi\alpha^2q_T}{9 Q^3} H(Q,\mu) \sum_q C_q(Q)
+  \int_0^\infty db_T\,b_T J_0(b_Tq_T) \overline{F}_q(x_1,b_T;\mu,\zeta) \overline{F}_{\bar{q}}(x_2,b_T;\mu,\zeta)\,,
+\end{equation}
+with $\overline{F}_i=xF_i$ and $\mu=\sqrt{\zeta}=Q$. The TMDs are
+obtained by matching onto the collinear PDFs $f_j$ at the scale
+$\mu_b=b_0/b_T$, with $b_0=2e^{-\gamma_E}$, and by evolving the result
+to $Q$:
+\begin{equation}\label{eq:TMD}
+  F_i(x,b_T;\mu,\zeta) = R_i(b_T;\mu,\zeta)\sum_j C_{ij}(x;\mu_b)\otimes f_j(x,\mu_b)\,.
+\end{equation}
+Usually, a heavy quark $h$ of mass $m_h$ is treated as massless above
+its threshold, $\mu_b>m_h$, and ignored below. Since the integral in
+Eq.~(\ref{eq:crosssection}) runs over all values of $b_T$, there is
+always a region in which $\mu_b\simeq m_h$ and neither approximation
+is justified, no matter how large $Q$ is. In addition, the integrand
+is discontinuous at $\mu_b=m_h$.
+
+This document describes how this is improved in {\tt APFEL++} by
+retaining the full dependence on $m_hb_T$, assuming $Q\gg m_h$ so that
+corrections proportional to powers of $m_h/Q$ can be neglected. The
+masses enter Eq.~(\ref{eq:TMD}) in two places:
+\begin{itemize}
+\item the matching functions $C_{hg}$, $C_{gh}$, and $C_{hh}$, starting
+  at one loop (Sect.~\ref{sec:matching}),
+\item the evolution factors $R_i$, through the Collins-Soper kernel,
+  starting at two loops (Sect.~\ref{sec:evolution}).
+\end{itemize}
+In the logarithmic counting, this means that LL and NLL are not
+affected, that at NLL$^\prime$ only the matching functions are, and
+that from NNLL on both are. Beyond NNLL, the terms given below are
+included but the additional ones are massless. In particular, the
+two-loop matching functions and the mass-dependent constants of the
+threshold corrections to the hard function, which would be needed at
+NNLL$^\prime$, are not included.
+
+In what follows, $a_s=\alpha_s/(4\pi)$, and $K_0$ and $K_1$ are the
+modified Bessel functions of the second kind.
+
+\section{Matching functions}\label{sec:matching}
+
+At one loop, the mass regularises the collinear divergence of the real
+emission and the matching functions follow from the integrals:
+\begin{equation}
+  \int\frac{d^{2}\mathbf{k}_T}{2\pi}\frac{e^{i\mathbf{k}_T\cdot\mathbf{b}_T}}{\mathbf{k}_T^2+M^2}
+  = K_0(Mb_T)\,,\qquad
+  \int\frac{d^{2}\mathbf{k}_T}{2\pi}\frac{e^{i\mathbf{k}_T\cdot\mathbf{b}_T}}{(\mathbf{k}_T^2+M^2)^2}
+  = \frac{b_T}{2M}K_{1}(Mb_T)\,,
+\end{equation}
+where $M=m_h$ for $hg$, $M=xm_h$ for $gh$, and $M=(1-x)m_h$ for $hh$.
+All other channels are massless at this order.
+
+\subsection{Above threshold}
+
+For $\mu_b>m_h$, the heavy quark has its own PDF. The logarithms
+$\ln(\mu_b^2/m_h^2)$ are resummed by the DGLAP evolution and have to be
+subtracted from the matching functions using the matching conditions of
+the PDFs. In terms of the combinations:
+\begin{equation}\label{eq:kappas}
+  \kappa_0(z) = 2K_0(z)+\ln\frac{z^2}{b_0^2}\,,\qquad \kappa_1(z) = zK_1(z)-1\,,
+\end{equation}
+the coefficients of $a_s(\mu_b)$ are:
+\begin{equation}\label{eq:matching}
+  \setlength\arraycolsep{2pt}
+  \begin{array}{rcl}
+    \displaystyle C_{hg}^{[1]}(x,m_hb_T) &=&\displaystyle 2T_R\left\{\left[x^2+(1-x)^2\right]\kappa_0(m_hb_T)
+                                    +2x(1-x)\left[1+\kappa_1(m_hb_T)\right]\right\}\,,\\
+    \\
+    \displaystyle C_{gh}^{[1]}(x,m_hb_T) &=&\displaystyle 2C_F\left\{\frac{1+(1-x)^2}{x}\kappa_0(xm_hb_T)
+                                    -\frac{2(1-x)}{x}\kappa_1(xm_hb_T)+x\right\}\,,\\
+    \\
+    \displaystyle C_{hh}^{[1]}(x,m_hb_T) &=&\displaystyle 2C_F\left\{\frac{1+x^2}{1-x}\kappa_0((1-x)m_hb_T)
+                                    -\frac{2x}{1-x}\kappa_1((1-x)m_hb_T)+1-x\right\}-C_F\zeta_2\delta(1-x)\,.
+  \end{array}
+\end{equation}
+Both $\kappa_0(z)$ and $\kappa_1(z)$ vanish like $z^2\ln z$ for
+$z\rightarrow 0$. Therefore, for $m_hb_T\rightarrow 0$ one recovers the
+massless functions, $4T_Rx(1-x)$, $2C_Fx$, and
+$2C_F(1-x)-C_F\zeta_2\delta(1-x)$, respectively. For the same reason
+$C_{hh}^{[1]}$ is regular at $x=1$ and no plus prescription is
+needed.
+
+\subsection{Below threshold}
+
+For $\mu_b\leq m_h$, there is no heavy-quark PDF and the collinear
+logarithm must not be subtracted. Neglecting a possible intrinsic
+component, the heavy-quark TMD is entirely generated by the gluon:
+\begin{equation}\label{eq:below}
+  C_{hg}^{[1]}(x,m_hb_T)\Big|_{\mu_b\leq m_h} = 4T_R\left\{\left[x^2+(1-x)^2\right]K_0(m_hb_T)
+                                    +x(1-x)m_hb_TK_1(m_hb_T)\right\}\,.
+\end{equation}
+This function decreases as $e^{-m_hb_T}$ at large $b_T$, so that the
+heavy quark decouples smoothly rather than disappearing at
+$\mu_b=m_h$. PDFs and coupling are in the scheme with $h$ active above
+threshold and in that without $h$ below.
+
+\section{Evolution}\label{sec:evolution}
+
+The one-loop anomalous dimensions do not involve quark loops. The
+masses first enter at $\mathcal{O}(a_s^2)$ through the emission of a
+heavy-quark pair from a soft gluon, that modifies the Collins-Soper
+kernel $K$. The corresponding soft function has been computed in
+Ref.~\cite{Pietrulewicz:2017gxc}. Up to the colour factor $C_i$, with
+$C_q=C_F$ and $C_g=C_A$, a massless quark contributes to the
+coefficient of $a_s^2(\mu_b)$ in $K(\mu_b)$ with $\frac{224}{27}T_R$. For
+a massive one, Eq.~(5.16) of that reference can be written as:
+\begin{equation}\label{eq:kernel}
+  K_h(z) = T_R\left[-\frac83L^2-\frac{80}{9}L-\frac{224}{27}+\frac{32}{3}I(z)\right]\,,\qquad
+  L = \ln\frac{z^2}{b_0^2}\,,\qquad z=m_hb_T\,,
+\end{equation}
+where the Meijer $G$-functions of the original expression have been
+traded for an integral over the invariant mass $2m_h\cosh u$ of the
+heavy-quark pair:
+\begin{equation}\label{eq:integral}
+  I(z) = 2\int_0^\infty du\,\tanh^2u\left(1+\frac{1}{2\cosh^2u}\right)K_0(2z\cosh u)\,.
+\end{equation}
+This integral is computed with the trapezoidal rule, that converges
+exponentially. One finds $K_h(z)\rightarrow \frac{224}{27}T_R$ for
+$z\rightarrow 0$, while $I(z)$ is exponentially suppressed for
+$z\rightarrow\infty$.
+
+Below threshold, the coupling does not include the heavy quark. This
+removes from Eq.~(\ref{eq:kernel}) all terms but $I(z)$, while a
+constant is left when the evolution crosses the threshold at
+$\mu=m_h$. The evolution factors finally are:
+\begin{equation}\label{eq:evolution}
+  R_i(b_T;\mu,\zeta) = R_i^{\rm massless}(b_T;\mu,\zeta)\,\exp\left[C_i\sum_h\Delta S_h\right]\,,
+\end{equation}
+with:
+\begin{equation}\label{eq:DeltaS}
+  \Delta S_h = \left\{
+    \begin{array}{ll}
+      \displaystyle a_s^2(\mu_b)\left[K_h(m_hb_T)-\frac{224}{27}T_R\right]\ln\frac{\sqrt{\zeta}}{\mu_b}\,,&\quad \mu_b>m_h\,,\\
+      \\
+      \displaystyle a_s^2(\mu_b)\frac{32}{3}T_RI(m_hb_T)\ln\frac{\sqrt{\zeta}}{\mu_b}-a_s^2(m_h)\frac{224}{27}T_R\ln\frac{\sqrt{\zeta}}{m_h}\,,&\quad \mu_b\leq m_h\,.
+    \end{array}
+  \right.
+\end{equation}
+The second line holds for $\mu>m_h$. The logarithm that multiplies the
+threshold constant is $\ln(\sqrt{\zeta}/m_h)$, not
+$\ln(\sqrt{\zeta}/\mu_b)$, because this term originates at the scale
+$m_h$ (see Eqs.~(4.10) and~(4.12) of
+Ref.~\cite{Pietrulewicz:2017gxc}). Since gluon and quark TMDs are
+multiplied by $R_g$ and $R_q$ also below threshold, and the massless
+$R_i$ already account for the change in the number of active flavours,
+no mass correction to $C_{gg}$ is needed.
+
+\section{Continuity at the thresholds}
+
+At $\mu_b=m_h$, one has $L=0$ and the two versions of $C_{hg}^{[1]}$ in
+Eqs.~(\ref{eq:matching}) and~(\ref{eq:below}) coincide. Moreover, with
+NLO PDFs $f_h(x,m_h)=0$ and the contributions of $C_{gh}^{[1]}$ and
+$C_{hh}^{[1]}$ vanish. Finally, the two lines of Eq.~(\ref{eq:DeltaS})
+differ by:
+\begin{equation}
+  \Delta S_h\Big|_{\mu_b\rightarrow m_h^+}-\Delta S_h\Big|_{\mu_b=m_h}
+  =-a_s^2(m_h)\frac{224}{27}T_R\ln\frac{\sqrt{\zeta}}{m_h}\,,
+\end{equation}
+that exactly cancels the jump of the massless kernel when the heavy
+quark is switched on. As a consequence, at NNLL the TMDs are continuous
+without any smoothing. This is no longer true with NNLO PDFs: in this case
+$f_h(x,m_h)$ is of $\mathcal{O}(a_s^2)$ and a discontinuity of the
+heavy-quark TMDs (about 10\% for bottom) remains because the two-loop
+massive matching functions are not included.
+
+\section{Numerical results}
+
+We consider the Drell-Yan cross section at $\sqrt{s}=13$~TeV, $Q=M_Z$,
+and $y=0$. The setup is that of {\tt tests/tmd\_test.cc}, with toy PDFs,
+$m_c=\sqrt{2}$~GeV, $m_b=4.5$~GeV, the $b_*$ prescription with
+$b_{\rm max}=b_0/(1\mbox{ GeV})$, and no non-perturbative function. The
+accuracy is NNLL with NLO PDFs. The integral over $b_T$ is computed
+between thresholds with a numerical accuracy much better than the
+effects discussed here, which is not the case for the Ogata quadrature
+with its default parameters (up to 0.9\% off).
+
+\begin{figure}[p]
+  \centering
+  \includegraphics{plots/MassiveDY}
+  \caption{Top: Drell-Yan $q_T$ spectrum at NNLL with massless and
+    massive heavy quarks. Bottom: relative effect of the masses, also
+    including them only in the matching functions or only in the
+    Collins-Soper kernel.\label{fig:spectrum}}
+\end{figure}
+
+Fig.~\ref{fig:spectrum} shows the spectrum and the relative effect of
+the masses. This amounts to $-3.2$\% for $q_T\rightarrow0$, is
+negligible around the peak at $q_T\simeq4$~GeV, and remains within
+$\pm2$\% from there up to $q_T=30$~GeV. The integral up to $q_T=10$~GeV decreases by
+0.35\%. Most of the effect comes from the Collins-Soper kernel, while
+the matching functions contribute at most 0.5\%. The size of the
+effect at low $q_T$ is only indicative because it would be partially
+absorbed by the non-perturbative function in a fit to data.
+
+\begin{figure}[p]
+  \centering
+  \includegraphics{plots/MassiveDYThresholds}
+  \caption{Massless and massive calculations relative to the massless
+    one with $n_f=5$ at all scales, for the product of evolved TMDs as a
+    function of $\mu_b$ (left) and for the cross section as a function
+    of $q_T$ (right).\label{fig:thresholds}}
+\end{figure}
+
+The oscillations of the ratio in Fig.~\ref{fig:spectrum} are an
+artefact of the massless calculation, as shown in
+Fig.~\ref{fig:thresholds} where both calculations are compared to a
+massless one with $n_f=5$ at all scales, that has no thresholds. In
+$b_T$ space (left), the massless product of TMDs jumps by 1.1\% at the
+bottom threshold and by 3.7\% at the charm one. A jump at $b_T=b_h$
+contributes to the cross section with a term proportional to
+$b_hJ_1(b_hq_T)$, that oscillates in $q_T$ (right). The massive
+calculation is smooth in both spaces. The common offset is mostly due
+to the reference, whose PDFs and coupling are also evolved with
+$n_f=5$ everywhere.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics{plots/MassiveDYLimit}
+  \caption{Massive calculation relative to the massless one with
+    $n_f=5$ at all scales as the heavy-quark masses are
+    reduced. The lightest curve reaches $-3.5$\% at
+    $q_T\rightarrow0$.\label{fig:limit}}
+\end{figure}
+
+The same massless calculation with $n_f=5$ is the limit of the massive
+one for $m_c,m_b\rightarrow0$, provided that the thresholds of PDFs and
+coupling are moved along with the masses. This is verified in
+Fig.~\ref{fig:limit}: the largest deviation goes from 3.5\% when the
+physical masses are multiplied by 0.3 to 0.8\%, 0.10\%, and 0.014\% when
+they are multiplied by 0.1, 0.03, and 0.01. The convergence is slowest
+at $q_T\rightarrow0$, where large values of $b_T$ contribute the most.
+
+\section{Implementation}
+
+The massive TMD PDFs are returned by {\tt BuildTmdPDFsMassive}, that has
+the same arguments as {\tt BuildTmdPDFs} and can directly replace
+it. The masses are the thresholds in the TMD objects. The ingredients
+are:
+\begin{itemize}
+\item {\tt C1hgpdf}, {\tt C1ghpdf}, {\tt C1hhpdf}: matching functions in
+  Eq.~(\ref{eq:matching}). As in the massless case, the first one refers
+  to the sum of quark and antiquark and is thus twice $C_{hg}^{[1]}$.
+\item {\tt KCS10m}: function $K_h$ in Eq.~(\ref{eq:kernel}).
+\item {\tt MatchTmdPDFsMassive}: matched TMD PDFs.
+\item {\tt EvolutionFactorsMassive}: evolution factors in
+  Eq.~(\ref{eq:evolution}).
+\item {\tt QuarkEvolutionFactorMassive}, {\tt
+    GluonEvolutionFactorMassive}: single evolution factors.
+\item {\tt CollinsSoperKernelMassive}: Collins-Soper kernel of the
+  quark TMDs.
+\end{itemize}
+When the initial scale is varied, $\mu_0=\xi\mu_b$ with $\xi$ given by the
+argument {\tt Ci} of the functions above, the scale $\mu_0$ replaces $\mu_b$ in the coupling, in the logarithm, and in the
+conditions of Eq.~(\ref{eq:DeltaS}), and in the choice between
+Eqs.~(\ref{eq:matching}) and~(\ref{eq:below}), while the
+massless logarithms of $\xi$ are unchanged. Fragmentation functions and
+polarised distributions are currently massless.
+
+\bibliographystyle{ieeetr}
+\bibliography{bibliography}
+
+\end{document}

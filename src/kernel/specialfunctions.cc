@@ -6,6 +6,7 @@
 
 #include "apfel/specialfunctions.h"
 #include "apfel/messages.h"
+#include "apfel/constants.h"
 #include "apfel/hpolyweights.h"
 
 #include <cmath>
@@ -659,5 +660,71 @@ namespace apfel
     double rz = 1.0 / zz;
     double dz = rz * rz;
     return sub + std::log(zz) - 0.5 * rz - dz / 5040.0 * ( 420.0 + dz * ( - 42.0 + dz * ( 20.0 - 21.0 * dz ) ) );
+  }
+
+  //_________________________________________________________________________________
+  double besselk0(double const& x)
+  {
+    double k0 = 0;
+    if (x < 2)
+      {
+        // Power series
+        double fact = 1;
+        double psi  = - emc - log(x / 2);
+        for (int k = 1; fact > 1e-18; k++)
+          {
+            k0   += fact * psi;
+            fact *= pow(x / 2 / k, 2);
+            psi  += 1. / k;
+          }
+      }
+    else
+      {
+        // Integral representation computed with the trapezoidal rule
+        // that converges exponentially.
+        const double h = 0.3 / sqrt(x);
+        double term = exp(- x) / 2;
+        for (int k = 1; term > 1e-18 * k0; k++)
+          {
+            k0  += term;
+            term = exp(- x * cosh(k * h));
+          }
+        k0 *= h;
+      }
+    return k0;
+  }
+
+  //_________________________________________________________________________________
+  double besselk1(double const& x)
+  {
+    double k1 = 0;
+    if (x < 2)
+      {
+        // Power series
+        double fact = x / 2;
+        double psi  = emc + log(x / 2) - 0.5;
+        for (int k = 1; fact > 1e-18 * x; k++)
+          {
+            k1   += fact * psi;
+            fact *= pow(x / 2, 2) / k / ( k + 1 );
+            psi  -= 0.5 / k + 0.5 / ( k + 1 );
+          }
+        k1 += 1 / x;
+      }
+    else
+      {
+        // Integral representation computed with the trapezoidal rule
+        // that converges exponentially.
+        const double h = 0.3 / sqrt(x);
+        double term = exp(- x) / 2;
+        for (int k = 1; term > 1e-18 * k1; k++)
+          {
+            k1  += term;
+            const double ch = cosh(k * h);
+            term = exp(- x * ch) * ch;
+          }
+        k1 *= h;
+      }
+    return k1;
   }
 }

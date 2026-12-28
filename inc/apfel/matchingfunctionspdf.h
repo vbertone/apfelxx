@@ -436,4 +436,72 @@ namespace apfel
     double Local(double const&)     const;
   };
   ///@}
+
+  /**
+   * @defgroup NLOmassive NLO massive matching functions for PDFs
+   * NLO matching functions for unpolarised PDFs including
+   * heavy-quark-mass effects. They depend on the quark mass
+   * m<SUB>h</SUB> and on the impact parameter b<SUB>T</SUB> only
+   * through their product, and are meant to be convoluted with PDFs
+   * in the scheme in which the heavy quark is active.
+   * @ingroup SLMatchFunc
+   */
+  ///@{
+  /**
+   * @brief The O(&alpha;<SUB>s</SUB>) massive heavy-quark-gluon
+   * matching function for PDFs. As in the massless case, it refers to
+   * the sum of quark and antiquark. It tends to C1qgpdf for
+   * m<SUB>h</SUB>b<SUB>T</SUB> &rarr; 0.
+   */
+  class C1hgpdf: public Expression
+  {
+  public:
+    /**
+     * @brief The C1hgpdf constructor
+     * @param mb: product of heavy-quark mass and impact parameter
+     */
+    C1hgpdf(double const& mb);
+    double Regular(double const& x) const;
+  private:
+    double const _K0;
+    double const _K1;
+  };
+
+  /**
+   * @brief The O(&alpha;<SUB>s</SUB>) massive gluon-heavy-quark
+   * matching function for PDFs. It tends to C1gqpdf for
+   * m<SUB>h</SUB>b<SUB>T</SUB> &rarr; 0.
+   */
+  class C1ghpdf: public Expression
+  {
+  public:
+    /**
+     * @brief The C1ghpdf constructor
+     * @param mb: product of heavy-quark mass and impact parameter
+     */
+    C1ghpdf(double const& mb);
+    double Regular(double const& x) const;
+  private:
+    double const _mb;
+  };
+
+  /**
+   * @brief The O(&alpha;<SUB>s</SUB>) massive heavy-quark-heavy-quark
+   * matching function for PDFs. It tends to C1nspdf for
+   * m<SUB>h</SUB>b<SUB>T</SUB> &rarr; 0.
+   */
+  class C1hhpdf: public Expression
+  {
+  public:
+    /**
+     * @brief The C1hhpdf constructor
+     * @param mb: product of heavy-quark mass and impact parameter
+     */
+    C1hhpdf(double const& mb);
+    double Regular(double const& x) const;
+    double Local(double const&)     const;
+  private:
+    double const _mb;
+  };
+  ///@}
 }

@@ -9,6 +9,8 @@
 #include "apfel/matchingfunctionspdf.h"
 #include "apfel/matchingfunctionsff.h"
 #include "apfel/evolutionbasisqcd.h"
+#include "apfel/matchingbasisqcd.h"
+#include "apfel/splittingfunctionsunp_sl.h"
 #include "apfel/betaqcd.h"
 #include "apfel/gammak.h"
 #include "apfel/gammaf.h"
@@ -2699,6 +2701,249 @@ namespace apfel
     };
 
     return CSKernel;
+  }
+
+  //_____________________________________________________________________________
+  std::function<Set<Distribution>(double const&, double const&, double const&)> BuildTmdPDFsMassive(std::map<int, TmdObjects>                       const& TmdObj,
+                                                                                                    std::function<Set<Distribution>(double const&)> const& CollPDFs,
+                                                                                                    std::function<double(double const&)>            const& Alphas,
+                                                                                                    int                                             const& PerturbativeOrder,
+                                                                                                    double                                          const& Ci,
+                                                                                                    double                                          const& IntEps)
+  {
+    // Match TMDs onto collinear PDFs
+    const std::function<Set<Distribution>(double const&)> MatchedTmdPDFs = MatchTmdPDFsMassive(TmdObj, CollPDFs, Alphas, PerturbativeOrder, Ci);
+
+    // Compute TMD evolution factors
+    const std::function<std::vector<double>(double const&, double const&, double const&)> EvolFactors = EvolutionFactorsMassive(TmdObj, Alphas, PerturbativeOrder, Ci, IntEps);
+
+    // Computed TMDPDFs at the final scale by multiplying the initial
+    // scale TMDPDFs by the evolution factor.
+    const auto EvolvedTMDs = [=] (double const& b, double const& muf, double const& zetaf) -> Set<Distribution>
+    {
+      return EvolFactors(b, muf, zetaf) * MatchedTmdPDFs(b);
+    };
+
+    return EvolvedTMDs;
+  }
+
+  //_____________________________________________________________________________
+  std::function<Set<Distribution>(double const&)> MatchTmdPDFsMassive(std::map<int, TmdObjects>                       const& TmdObj,
+                                                                      std::function<Set<Distribution>(double const&)> const& CollPDFs,
+                                                                      std::function<double(double const&)>            const& Alphas,
+                                                                      int                                             const& PerturbativeOrder,
+                                                                      double                                          const& Ci)
+  {
+    // Mass effects start at NLL'
+    if (PerturbativeOrder == LL || PerturbativeOrder == NLL)
+      return MatchTmdPDFs(TmdObj, CollPDFs, Alphas, PerturbativeOrder, Ci);
+
+    // Get massless matching functions
+    const std::function<Set<Operator>(double const&)> MatchFunc = MatchingFunctionsPDFs(TmdObj, Alphas, PerturbativeOrder, Ci);
+
+    // Retrieve heavy-quark masses from "TmdObj"
+    std::map<int, double> masses;
+    for (auto const& obj : TmdObj)
+      if (obj.second.Threshold > 0)
+        masses.insert({obj.first, obj.second.Threshold});
+
+    // Mass-independent operators
+    const Grid& g = TmdObj.begin()->second.MatchingFunctionsPDFs.at(0)[0].GetObjects().begin()->second.GetGrid();
+    const Operator Zero {g, Null{}};
+    const Operator O1ns {g, C1nspdf{}};
+    const Operator O1qg {g, C1qgpdf{}};
+    const Operator O1gq {g, C1gqpdf{}};
+    const Operator O0qg {g, P0qg{1}};
+
+    // Construct function that returns the product of matching
+    // functions and collinear PDFs.
+    const auto MatchedTMDs = [=] (double const& b) -> Set<Distribution>
+    {
+      // Define lower scale
+      const double mu0 = Ci * 2 * exp(- emc) / b;
+
+      // Massless TMDs
+      Set<Distribution> PDFs = CollPDFs(mu0);
+      Set<Distribution> TMDs = MatchFunc(mu0) * PDFs;
+
+      // Include mass effects quark by quark
+      const double coup = Alphas(mu0) / FourPi;
+      for (auto const& hq : masses)
+        {
+          const double mb = hq.second * b;
+          std::map<int, Operator> OM;
+          for (int i = MatchingBasisQCD::M0; i <= MatchingBasisQCD::M12; i++)
+            OM.insert({i, Zero});
+
+          if (mu0 > hq.second)
+            {
+              // Replace massless with massive matching functions
+              const Operator Ohg = Operator{O0qg.GetGrid(), C1hgpdf{mb}} - O1qg;
+              const Operator Ogh = Operator{O0qg.GetGrid(), C1ghpdf{mb}} - O1gq;
+              const Operator Ohh = Operator{O0qg.GetGrid(), C1hhpdf{mb}} - O1ns;
+              OM.at(MatchingBasisQCD::M2) = Ogh;
+              OM.at(MatchingBasisQCD::M3) = Ogh;
+              OM.at(MatchingBasisQCD::M4) = Ohg;
+              OM.at(MatchingBasisQCD::M8) = Ohg;
+              OM.at(MatchingBasisQCD::M5) = Ohh;
+              OM.at(MatchingBasisQCD::M6) = Ohh;
+              OM.at(MatchingBasisQCD::M9) = Ohh;
+            }
+          else
+            {
+              // Undo the subtraction of the collinear logarithm
+              const Operator Ohg = Operator{O0qg.GetGrid(), C1hgpdf{mb}} - 2 * ( log(mb / 2) + emc ) * O0qg;
+              OM.at(MatchingBasisQCD::M4) = Ohg;
+              OM.at(MatchingBasisQCD::M8) = Ohg;
+            }
+
+          // Convolute with the PDFs
+          const int h = hq.first;
+          PDFs.SetMap(MatchingBasisQCD{h - 1});
+          std::map<int, Distribution> DTMDs = ( Set<Operator> {MatchingBasisQCD{h - 1}, OM} * PDFs ).GetObjects();
+
+          // Include the hh channel for h - hbar, that is not part of
+          // the matching basis.
+          Distribution hm = PDFs.at(MatchingBasisQCD::VALENCE) / 6 - PDFs.at(2 * h) / h;
+          for (int k = h + 1; k <= 6; k++)
+            hm += PDFs.at(2 * k) / ( k * ( k - 1 ) );
+          const Distribution Chm = OM.at(MatchingBasisQCD::M5) * hm;
+          DTMDs.at(MatchingBasisQCD::VALENCE) += Chm;
+          DTMDs.at(2 * h) -= ( h - 1 ) * Chm;
+          for (int k = h + 1; k <= 6; k++)
+            DTMDs.at(2 * k) += Chm;
+
+          // Add to the massless TMDs
+          TMDs += coup * Set<Distribution> {TMDs.GetMap(), DTMDs};
+        }
+
+      return TMDs;
+    };
+
+    return MatchedTMDs;
+  }
+
+  //_____________________________________________________________________________
+  std::function<std::vector<double>(double const&, double const&, double const&)> EvolutionFactorsMassive(std::map<int, TmdObjects>            const& TmdObj,
+                                                                                                          std::function<double(double const&)> const& Alphas,
+                                                                                                          int                                  const& PerturbativeOrder,
+                                                                                                          double                               const& Ci,
+                                                                                                          double                               const& IntEps)
+  {
+    // Get massless evolution factors
+    const std::function<std::vector<double>(double const&, double const&, double const&)> EvolFactors = EvolutionFactors(TmdObj, Alphas, PerturbativeOrder, Ci, IntEps);
+
+    // Mass effects start at NNLL
+    if (std::abs(PerturbativeOrder) < NNLL)
+      return EvolFactors;
+
+    // Retrieve heavy-quark masses from "TmdObj"
+    std::vector<double> masses;
+    for (auto const& obj : TmdObj)
+      if (obj.second.Threshold > 0)
+        masses.push_back(obj.second.Threshold);
+
+    // Construct function that returns the massive evolution factors
+    const auto EvolFactorsMassive = [=] (double const& b, double const& muf, double const& zetaf) -> std::vector<double>
+    {
+      // Define lower scale
+      const double mu0  = Ci * 2 * exp(- emc) / b;
+      const double coup = Alphas(mu0) / FourPi;
+
+      // Compute the mass correction to the exponent
+      double DS = 0;
+      for (auto const& m : masses)
+        {
+          // Collins-Soper kernel in mu0. If the heavy quark is not
+          // active, only the integral part of KCS10m contributes.
+          const double L  = 2 * ( log(m * b / 2) + emc );
+          const double DK = KCS10m(m * b) + TR * ( mu0 > m ? - 224. / 27 : 8 * L * L / 3 + 80 * L / 9 + 224. / 27 );
+          DS += pow(coup, 2) * DK * log(sqrt(zetaf) / mu0);
+
+          // Threshold crossing
+          if (mu0 <= m && muf > m)
+            DS -= pow(Alphas(m) / FourPi, 2) * 224 * TR / 27 * log(sqrt(zetaf) / m);
+          else if (mu0 > m && muf <= m)
+            DS += pow(Alphas(m) / FourPi, 2) * 224 * TR / 27 * log(sqrt(zetaf) / m);
+        }
+
+      // Correct the massless evolution factors
+      std::vector<double> R = EvolFactors(b, muf, zetaf);
+      R[0] *= exp(CA * DS);
+      for (int i = 1; i < (int) R.size(); i++)
+        R[i] *= exp(CF * DS);
+
+      return R;
+    };
+
+    return EvolFactorsMassive;
+  }
+
+  //_____________________________________________________________________________
+  std::function<double(double const&, double const&, double const&)> QuarkEvolutionFactorMassive(std::map<int, TmdObjects>            const& TmdObj,
+                                                                                                 std::function<double(double const&)> const& Alphas,
+                                                                                                 int                                  const& PerturbativeOrder,
+                                                                                                 double                               const& Ci,
+                                                                                                 double                               const& IntEps)
+  {
+    const auto EvolFactors = EvolutionFactorsMassive(TmdObj, Alphas, PerturbativeOrder, Ci, IntEps);
+    return [=] (double const& b, double const& muf, double const& zetaf) -> double{ return EvolFactors(b, muf, zetaf)[1]; };
+  }
+
+  //_____________________________________________________________________________
+  std::function<double(double const&, double const&, double const&)> GluonEvolutionFactorMassive(std::map<int, TmdObjects>            const& TmdObj,
+                                                                                                 std::function<double(double const&)> const& Alphas,
+                                                                                                 int                                  const& PerturbativeOrder,
+                                                                                                 double                               const& Ci,
+                                                                                                 double                               const& IntEps)
+  {
+    const auto EvolFactors = EvolutionFactorsMassive(TmdObj, Alphas, PerturbativeOrder, Ci, IntEps);
+    return [=] (double const& b, double const& muf, double const& zetaf) -> double{ return EvolFactors(b, muf, zetaf)[0]; };
+  }
+
+  //_____________________________________________________________________________
+  std::function<double(double const&, double const&)> CollinsSoperKernelMassive(std::map<int, TmdObjects>            const& TmdObj,
+                                                                                std::function<double(double const&)> const& Alphas,
+                                                                                int                                  const& PerturbativeOrder,
+                                                                                double                               const& Ci,
+                                                                                double                               const& IntEps)
+  {
+    // Get massless Collins-Soper kernel
+    const std::function<double(double const&, double const&)> CSKernel = CollinsSoperKernel(TmdObj, Alphas, PerturbativeOrder, Ci, IntEps);
+
+    // Mass effects start at NNLL
+    if (std::abs(PerturbativeOrder) < NNLL)
+      return CSKernel;
+
+    // Retrieve heavy-quark masses from "TmdObj"
+    std::vector<double> masses;
+    for (auto const& obj : TmdObj)
+      if (obj.second.Threshold > 0)
+        masses.push_back(obj.second.Threshold);
+
+    // Construct function that returns the massive Collins-Soper kernel
+    const auto CSKernelMassive = [=] (double const& b, double const& muf) -> double
+    {
+      // Define lower scale
+      const double mu0  = Ci * 2 * exp(- emc) / b;
+      const double coup = Alphas(mu0) / FourPi;
+
+      // Compute the mass correction (see "EvolutionFactorsMassive")
+      double DK = 0;
+      for (auto const& m : masses)
+        {
+          const double L = 2 * ( log(m * b / 2) + emc );
+          DK += pow(coup, 2) * ( KCS10m(m * b) + TR * ( mu0 > m ? - 224. / 27 : 8 * L * L / 3 + 80 * L / 9 + 224. / 27 ) );
+          if (mu0 <= m && muf > m)
+            DK -= pow(Alphas(m) / FourPi, 2) * 224 * TR / 27;
+          else if (mu0 > m && muf <= m)
+            DK += pow(Alphas(m) / FourPi, 2) * 224 * TR / 27;
+        }
+
+      return CSKernel(b, muf) + CF * DK;
+    };
+
+    return CSKernelMassive;
   }
 
   //_____________________________________________________________________________

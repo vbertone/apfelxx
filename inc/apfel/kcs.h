@@ -30,6 +30,14 @@ namespace apfel
   /// &alpha;<SUB>s</SUB><SUP>2</SUP> term
   double KCS10(int const& nf);
 
+  /// Contribution of one massive quark to the
+  /// &alpha;<SUB>s</SUB><SUP>2</SUP> term, with mb =
+  /// m<SUB>h</SUB>b<SUB>T</SUB> and &alpha;<SUB>s</SUB> in the scheme
+  /// in which the heavy quark is active. It tends to 224
+  /// T<SUB>R</SUB> / 27 for mb &rarr; 0. See eq. (5.16) of
+  /// https://arxiv.org/pdf/1703.09702.
+  double KCS10m(double const& mb);
+
   /// &alpha;<SUB>s</SUB><SUP>2</SUP>L term
   double KCS11(int const& nf);
 

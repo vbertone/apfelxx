@@ -842,4 +842,50 @@ namespace apfel
   {
     return - CA * zeta2;
   }
+
+  //_________________________________________________________________________________
+  C1hgpdf::C1hgpdf(double const& mb):
+    Expression(),
+    _K0(2 * besselk0(mb) + 2 * ( log(mb / 2) + emc )),
+    _K1(mb * besselk1(mb))
+  {
+  }
+  double C1hgpdf::Regular(double const& x) const
+  {
+    return 4 * TR * ( x * x + pow(1 - x, 2) ) * _K0 + 8 * TR * x * ( 1 - x ) * _K1;
+  }
+
+  //_________________________________________________________________________________
+  C1ghpdf::C1ghpdf(double const& mb):
+    Expression(),
+    _mb(mb)
+  {
+  }
+  double C1ghpdf::Regular(double const& x) const
+  {
+    const double y  = x * _mb;
+    const double K0 = 2 * besselk0(y) + 2 * ( log(y / 2) + emc );
+    const double K1 = y * besselk1(y);
+    return 2 * CF * ( 1 + pow(1 - x, 2) ) / x * K0 - 4 * CF * ( 1 - x ) / x * ( K1 - 1 ) + 2 * CF * x;
+  }
+
+  //_________________________________________________________________________________
+  C1hhpdf::C1hhpdf(double const& mb):
+    Expression(),
+    _mb(mb)
+  {
+  }
+  double C1hhpdf::Regular(double const& x) const
+  {
+    if (x >= 1)
+      return 0;
+    const double y  = ( 1 - x ) * _mb;
+    const double K0 = 2 * besselk0(y) + 2 * ( log(y / 2) + emc );
+    const double K1 = y * besselk1(y);
+    return 2 * CF * ( 1 + x * x ) / ( 1 - x ) * K0 + 4 * CF * K1 - 2 * CF * ( 1 + x ) - 4 * CF * ( K1 - 1 ) / ( 1 - x );
+  }
+  double C1hhpdf::Local(double const&) const
+  {
+    return - CF * zeta2;
+  }
 }
