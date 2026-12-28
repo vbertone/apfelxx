@@ -38,7 +38,7 @@ namespace apfel
   //_________________________________________________________________________
   double KCS12(int const& nf)
   {
-    return - ( - 2 ) * beta0qcd(nf) * gammaK0() / 2;
+    return - beta0qcd(nf) * gammaK0();
   }
 
   //_________________________________________________________________________
@@ -54,22 +54,19 @@ namespace apfel
   //_________________________________________________________________________
   double KCS21(int const& nf)
   {
-    return - gammaK2(nf);
+    return - gammaK2(nf) + 4 * beta0qcd(nf) * KCS10(nf);
   }
 
   //_________________________________________________________________________
   double KCS22(int const& nf)
   {
-    const double bt0 = - 2 * beta0qcd(nf);
-    const double b1 = beta1qcd(nf) / beta0qcd(nf);
-    return - bt0 * ( 2 * gammaK1(nf) + b1 * gammaK0() ) / 2;
+    return - 2 * beta0qcd(nf) * gammaK1(nf) - beta1qcd(nf) * gammaK0();
   }
 
   //_________________________________________________________________________
   double KCS23(int const& nf)
   {
-    const double bt02 = pow(- 2 * beta0qcd(nf), 2);
-    return - bt02 * gammaK0() / 3;
+    return - 4 * pow(beta0qcd(nf), 2) * gammaK0() / 3;
   }
 
   //_________________________________________________________________________
@@ -118,31 +115,27 @@ namespace apfel
   //_________________________________________________________________________
   double KCS31(int const& nf)
   {
-    return 0. * nf;
+    return - gammaK3(nf) + 6 * beta0qcd(nf) * KCS20(nf) + 4 * beta1qcd(nf) * KCS10(nf);
   }
 
   //_________________________________________________________________________
   double KCS32(int const& nf)
   {
-    const double bt0 = - 2 * beta0qcd(nf);
-    const double b1 = beta1qcd(nf) / beta0qcd(nf);
-    const double b2 = beta2qcd(nf) / beta0qcd(nf);
-    return - bt0 * ( 3 * gammaK2(nf) + 2 * gammaK1(nf) * b1 + gammaK0() *b2 ) / 2;
+    const double b0 = beta0qcd(nf);
+    return 12 * b0 * b0 * KCS10(nf) - 3 * b0 * gammaK2(nf) - 2 * beta1qcd(nf) * gammaK1(nf) - beta2qcd(nf) * gammaK0();
   }
 
   //_________________________________________________________________________
   double KCS33(int const& nf)
   {
-    const double bt02 = pow(- 2 * beta0qcd(nf), 2);
-    const double b1 = beta1qcd(nf) / beta0qcd(nf);
-    return - bt02 * ( 6 * gammaK1(nf) + 5 * gammaK0() * b1 ) / 6;
+    const double b0 = beta0qcd(nf);
+    return - 2 * b0 * ( 6 * b0 * gammaK1(nf) + 5 * beta1qcd(nf) * gammaK0() ) / 3;
   }
 
   //_________________________________________________________________________
   double KCS34(int const& nf)
   {
-    const double bt03 = pow(- 2 * beta0qcd(nf), 3);
-    return - bt03 * gammaK0() / 4;
+    return - 2 * pow(beta0qcd(nf), 3) * gammaK0();
   }
 
   //_________________________________________________________________________

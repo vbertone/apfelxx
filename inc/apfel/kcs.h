@@ -16,7 +16,9 @@ namespace apfel
    * &alpha;<SUB>s</SUB><SUP>4</SUP> coefficients are taken from
    * https://arxiv.org/pdf/2205.02242
    * @note All the expressions do not include an overall factor
-   * C<SUB>F</SUB> or C<SUB>A</SUB>.
+   * C<SUB>F</SUB> or C<SUB>A</SUB>. The log terms, with L =
+   * ln(&mu;/&mu;<SUB>b</SUB>), assume that &alpha;<SUB>s</SUB> is
+   * computed in &mu;.
    */
   ///@{
   /// &alpha;<SUB>s</SUB> term

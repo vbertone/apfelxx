@@ -92,10 +92,10 @@ namespace apfel
         OM.insert({EvolutionBasisQCD::PNSP, O11gmVq - 2 * P0.at(0)});
         OM.insert({EvolutionBasisQCD::PNSM, O11gmVq - 2 * P0.at(1)});
         OM.insert({EvolutionBasisQCD::PNSV, O11gmVq - 2 * P0.at(2)});
-        OM.insert({EvolutionBasisQCD::PQQ,  ( nf / 6. ) * ( O11gmVq - 2 * P0.at(3) )});
-        OM.insert({EvolutionBasisQCD::PQG,                          - 2 * P0.at(4)});
-        OM.insert({EvolutionBasisQCD::PGQ,                - ( nf / 3. ) * P0.at(5)});
-        OM.insert({EvolutionBasisQCD::PGG,                  O11gmVg - 2 * P0.at(6)});
+        OM.insert({EvolutionBasisQCD::PQQ,  ( nf / 6. ) * O11gmVq - 2 * P0.at(3)});
+        OM.insert({EvolutionBasisQCD::PQG,                        - 2 * P0.at(4)});
+        OM.insert({EvolutionBasisQCD::PGQ,                        - 2 * P0.at(5)});
+        OM.insert({EvolutionBasisQCD::PGG,                O11gmVg - 2 * P0.at(6)});
         C11.insert({nf, OM});
       }
 
@@ -339,10 +339,10 @@ namespace apfel
         OM.insert({EvolutionBasisQCD::PNSP, O11gmVq - 2 * P0.at(0)});
         OM.insert({EvolutionBasisQCD::PNSM, O11gmVq - 2 * P0.at(1)});
         OM.insert({EvolutionBasisQCD::PNSV, O11gmVq - 2 * P0.at(2)});
-        OM.insert({EvolutionBasisQCD::PQQ,  ( nf / 6. ) * ( O11gmVq - 2 * P0.at(3) )});
-        OM.insert({EvolutionBasisQCD::PQG,                          - 2 * P0.at(4)});
-        OM.insert({EvolutionBasisQCD::PGQ,                - ( nf / 3. ) * P0.at(5)});
-        OM.insert({EvolutionBasisQCD::PGG,                  O11gmVg - 2 * P0.at(6)});
+        OM.insert({EvolutionBasisQCD::PQQ,  ( nf / 6. ) * O11gmVq - 2 * P0.at(3)});
+        OM.insert({EvolutionBasisQCD::PQG,                        - 2 * P0.at(4)});
+        OM.insert({EvolutionBasisQCD::PGQ,                        - 2 * P0.at(5)});
+        OM.insert({EvolutionBasisQCD::PGG,                O11gmVg - 2 * P0.at(6)});
         C11.insert({nf, OM});
       }
 
@@ -582,10 +582,10 @@ namespace apfel
         OM.insert({EvolutionBasisQCD::PNSP, O11gmVq - 2 * P0.at(0)});
         OM.insert({EvolutionBasisQCD::PNSM, O11gmVq - 2 * P0.at(1)});
         OM.insert({EvolutionBasisQCD::PNSV, O11gmVq - 2 * P0.at(2)});
-        OM.insert({EvolutionBasisQCD::PQQ,  ( nf / 6. ) * ( O11gmVq - 2 * P0.at(3) )});
-        OM.insert({EvolutionBasisQCD::PQG,                          - 2 * P0.at(4)});
-        OM.insert({EvolutionBasisQCD::PGQ,                - ( nf / 3. ) * P0.at(5)});
-        OM.insert({EvolutionBasisQCD::PGG,                  O11gmVg - 2 * P0.at(6)});
+        OM.insert({EvolutionBasisQCD::PQQ,  ( nf / 6. ) * O11gmVq - 2 * P0.at(3)});
+        OM.insert({EvolutionBasisQCD::PQG,                        - 2 * P0.at(4)});
+        OM.insert({EvolutionBasisQCD::PGQ,                        - 2 * P0.at(5)});
+        OM.insert({EvolutionBasisQCD::PGG,                O11gmVg - 2 * P0.at(6)});
         C11.insert({nf, OM});
       }
 
