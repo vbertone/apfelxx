@@ -93,10 +93,10 @@ namespace apfel
         OM.insert({EvolutionBasisQCD::PNSP, O11gmVq - 2 * P0.at(0)});
         OM.insert({EvolutionBasisQCD::PNSM, O11gmVq - 2 * P0.at(1)});
         OM.insert({EvolutionBasisQCD::PNSV, O11gmVq - 2 * P0.at(2)});
-        OM.insert({EvolutionBasisQCD::PQQ,  ( nf / 6. ) * ( O11gmVq - 2 * P0.at(3) )});
-        OM.insert({EvolutionBasisQCD::PQG,                          - 2 * P0.at(4)});
-        OM.insert({EvolutionBasisQCD::PGQ,                - ( nf / 3. ) * P0.at(5)});
-        OM.insert({EvolutionBasisQCD::PGG,                  O11gmVg - 2 * P0.at(6)});
+        OM.insert({EvolutionBasisQCD::PQQ,  ( nf / 6. ) * O11gmVq - 2 * P0.at(3)});
+        OM.insert({EvolutionBasisQCD::PQG,                        - 2 * P0.at(4)});
+        OM.insert({EvolutionBasisQCD::PGQ,                        - 2 * P0.at(5)});
+        OM.insert({EvolutionBasisQCD::PGG,                O11gmVg - 2 * P0.at(6)});
         C11pdf.insert({nf, OM});
       }
 
@@ -147,10 +147,10 @@ namespace apfel
         OM.insert({EvolutionBasisQCD::PNSP, O11gmVq - 2 * P0.at(0)});
         OM.insert({EvolutionBasisQCD::PNSM, O11gmVq - 2 * P0.at(1)});
         OM.insert({EvolutionBasisQCD::PNSV, O11gmVq - 2 * P0.at(2)});
-        OM.insert({EvolutionBasisQCD::PQQ,  ( nf / 6. ) * ( O11gmVq - 2 * P0.at(3) )});
-        OM.insert({EvolutionBasisQCD::PQG,                          - 2 * P0.at(4)});
-        OM.insert({EvolutionBasisQCD::PGQ,                - ( nf / 3. ) * P0.at(5)});
-        OM.insert({EvolutionBasisQCD::PGG,                  O11gmVg - 2 * P0.at(6)});
+        OM.insert({EvolutionBasisQCD::PQQ,  ( nf / 6. ) * O11gmVq - 2 * P0.at(3)});
+        OM.insert({EvolutionBasisQCD::PQG,                        - 2 * P0.at(4)});
+        OM.insert({EvolutionBasisQCD::PGQ,                        - 2 * P0.at(5)});
+        OM.insert({EvolutionBasisQCD::PGG,                O11gmVg - 2 * P0.at(6)});
         C11ff.insert({nf, OM});
       }
 
@@ -197,10 +197,10 @@ namespace apfel
         OM.insert({EvolutionBasisQCD::PNSP, O21gmVq - 2 * P1.at(0) + ( gFq0 + 2 * b0 ) * C1.at(0) - 2 * C1.at(0) * P0.at(0)});
         OM.insert({EvolutionBasisQCD::PNSM, O21gmVq - 2 * P1.at(1) + ( gFq0 + 2 * b0 ) * C1.at(1) - 2 * C1.at(1) * P0.at(1)});
         OM.insert({EvolutionBasisQCD::PNSV, O21gmVq - 2 * P1.at(2) + ( gFq0 + 2 * b0 ) * C1.at(2) - 2 * C1.at(2) * P0.at(2)});
-        OM.insert({EvolutionBasisQCD::PQQ,  ( nf / 6. ) * ( O21gmVq - 2 * P1.at(3) + ( gFq0 + 2 * b0 ) * C1.at(3) - 2 * ( C1.at(3) * P0.at(3) + C1.at(4) * P0.at(5) ) )});
-        OM.insert({EvolutionBasisQCD::PQG,                          - 2 * P1.at(4) + ( gFq0 + 2 * b0 ) * C1.at(4) - 2 * ( C1.at(3) * P0.at(4) + C1.at(4) * P0.at(6) )});
-        OM.insert({EvolutionBasisQCD::PGQ,          ( nf / 6. ) * ( - 2 * P1.at(5) + ( gFg0 + 2 * b0 ) * C1.at(5) - 2 * ( C1.at(5) * P0.at(3) + C1.at(6) * P0.at(5) ) )});
-        OM.insert({EvolutionBasisQCD::PGG,                  O21gmVg - 2 * P1.at(6) + ( gFg0 + 2 * b0 ) * C1.at(6) - 2 * ( C1.at(5) * P0.at(4) + C1.at(6) * P0.at(6) )});
+        OM.insert({EvolutionBasisQCD::PQQ,  ( nf / 6. ) * O21gmVq - 2 * P1.at(3) + ( gFq0 + 2 * b0 ) * C1.at(3) - 2 * ( ( 6. / nf ) * C1.at(3) * P0.at(3) + C1.at(4) * P0.at(5) )});
+        OM.insert({EvolutionBasisQCD::PQG,                        - 2 * P1.at(4) + ( gFq0 + 2 * b0 ) * C1.at(4) - 2 * ( ( 6. / nf ) * C1.at(3) * P0.at(4) + C1.at(4) * P0.at(6) )});
+        OM.insert({EvolutionBasisQCD::PGQ,                        - 2 * P1.at(5) + ( gFg0 + 2 * b0 ) * C1.at(5) - 2 * ( ( 6. / nf ) * C1.at(5) * P0.at(3) + C1.at(6) * P0.at(5) )});
+        OM.insert({EvolutionBasisQCD::PGG,                O21gmVg - 2 * P1.at(6) + ( gFg0 + 2 * b0 ) * C1.at(6) - 2 * ( ( 6. / nf ) * C1.at(5) * P0.at(4) + C1.at(6) * P0.at(6) )});
         C21pdf.insert({nf, OM});
       }
 
@@ -221,10 +221,10 @@ namespace apfel
         OM.insert({EvolutionBasisQCD::PNSP, O22gmVq - 2 * ( b0 + gFq0 ) * P0.at(0) - CF * gK0 / 2 * C1.at(0) + 2 * P0.at(0) * P0.at(0)});
         OM.insert({EvolutionBasisQCD::PNSM, O22gmVq - 2 * ( b0 + gFq0 ) * P0.at(1) - CF * gK0 / 2 * C1.at(1) + 2 * P0.at(1) * P0.at(1)});
         OM.insert({EvolutionBasisQCD::PNSV, O22gmVq - 2 * ( b0 + gFq0 ) * P0.at(2) - CF * gK0 / 2 * C1.at(2) + 2 * P0.at(2) * P0.at(2)});
-        OM.insert({EvolutionBasisQCD::PQQ,  ( nf / 6. ) * (O22gmVq - 2 * ( b0 + gFq0 ) * P0.at(3) - CF * gK0 / 2 * C1.at(3) + 2 * ( P0.at(3) * P0.at(3) + P0.at(4) * P0.at(5) ) )});
-        OM.insert({EvolutionBasisQCD::PQG,                         - 2 * ( b0 + gFq0 ) * P0.at(4) - CF * gK0 / 2 * C1.at(4) + 2 * ( P0.at(3) * P0.at(4) + P0.at(4) * P0.at(6) )});
-        OM.insert({EvolutionBasisQCD::PGQ,          ( nf / 6. ) * (- 2 * ( b0 + gFg0 ) * P0.at(5) - CA * gK0 / 2 * C1.at(5) + 2 * ( P0.at(5) * P0.at(3) + P0.at(6) * P0.at(5) ) )});
-        OM.insert({EvolutionBasisQCD::PGG,                 O22gmVg - 2 * ( b0 + gFg0 ) * P0.at(6) - CA * gK0 / 2 * C1.at(6) + 2 * ( P0.at(5) * P0.at(4) + P0.at(6) * P0.at(6) )});
+        OM.insert({EvolutionBasisQCD::PQQ,  ( nf / 6. ) * O22gmVq - 2 * ( b0 + gFq0 ) * P0.at(3) - CF * gK0 / 2 * C1.at(3) + 2 * ( ( 6. / nf ) * P0.at(3) * P0.at(3) + P0.at(4) * P0.at(5) )});
+        OM.insert({EvolutionBasisQCD::PQG,                        - 2 * ( b0 + gFq0 ) * P0.at(4) - CF * gK0 / 2 * C1.at(4) + 2 * ( ( 6. / nf ) * P0.at(3) * P0.at(4) + P0.at(4) * P0.at(6) )});
+        OM.insert({EvolutionBasisQCD::PGQ,                        - 2 * ( b0 + gFg0 ) * P0.at(5) - CA * gK0 / 2 * C1.at(5) + 2 * ( ( 6. / nf ) * P0.at(5) * P0.at(3) + P0.at(6) * P0.at(5) )});
+        OM.insert({EvolutionBasisQCD::PGG,                O22gmVg - 2 * ( b0 + gFg0 ) * P0.at(6) - CA * gK0 / 2 * C1.at(6) + 2 * ( ( 6. / nf ) * P0.at(5) * P0.at(4) + P0.at(6) * P0.at(6) )});
         C22pdf.insert({nf, OM});
       }
 
@@ -243,10 +243,10 @@ namespace apfel
         OM.insert({EvolutionBasisQCD::PNSP, O23gmVq + CF * gK0 * P0.at(0)});
         OM.insert({EvolutionBasisQCD::PNSM, O23gmVq + CF * gK0 * P0.at(1)});
         OM.insert({EvolutionBasisQCD::PNSV, O23gmVq + CF * gK0 * P0.at(2)});
-        OM.insert({EvolutionBasisQCD::PQQ,  ( nf / 6. ) * ( O23gmVq + CF * gK0 * P0.at(3) )});
-        OM.insert({EvolutionBasisQCD::PQG,                          + CF * gK0 * P0.at(4)});
-        OM.insert({EvolutionBasisQCD::PGQ,           + ( nf / 6. ) *  CA * gK0 * P0.at(5)});
-        OM.insert({EvolutionBasisQCD::PGG,                  O23gmVg + CA * gK0 * P0.at(6)});
+        OM.insert({EvolutionBasisQCD::PQQ,  ( nf / 6. ) * O23gmVq + CF * gK0 * P0.at(3)});
+        OM.insert({EvolutionBasisQCD::PQG,                        + CF * gK0 * P0.at(4)});
+        OM.insert({EvolutionBasisQCD::PGQ,                        + CA * gK0 * P0.at(5)});
+        OM.insert({EvolutionBasisQCD::PGG,                O23gmVg + CA * gK0 * P0.at(6)});
         C23pdf.insert({nf, OM});
       }
 
@@ -306,10 +306,10 @@ namespace apfel
         OM.insert({EvolutionBasisQCD::PNSP, O21gmVq - 2 * P1.at(0) + ( gFq0 + 2 * b0 ) * C1.at(0) - 2 * C1.at(0) * P0.at(0)});
         OM.insert({EvolutionBasisQCD::PNSM, O21gmVq - 2 * P1.at(1) + ( gFq0 + 2 * b0 ) * C1.at(1) - 2 * C1.at(1) * P0.at(1)});
         OM.insert({EvolutionBasisQCD::PNSV, O21gmVq - 2 * P1.at(2) + ( gFq0 + 2 * b0 ) * C1.at(2) - 2 * C1.at(2) * P0.at(2)});
-        OM.insert({EvolutionBasisQCD::PQQ,  ( nf / 6. ) * ( O21gmVq - 2 * P1.at(3) + ( gFq0 + 2 * b0 ) * C1.at(3) - 2 * ( C1.at(3) * P0.at(3) + C1.at(4) * P0.at(5) ) )});
-        OM.insert({EvolutionBasisQCD::PQG,                          - 2 * P1.at(4) + ( gFq0 + 2 * b0 ) * C1.at(4) - 2 * ( C1.at(3) * P0.at(4) + C1.at(4) * P0.at(6) )});
-        OM.insert({EvolutionBasisQCD::PGQ,          ( nf / 6. ) * ( - 2 * P1.at(5) + ( gFg0 + 2 * b0 ) * C1.at(5) - 2 * ( C1.at(5) * P0.at(3) + C1.at(6) * P0.at(5) ) )});
-        OM.insert({EvolutionBasisQCD::PGG,                  O21gmVg - 2 * P1.at(6) + ( gFg0 + 2 * b0 ) * C1.at(6) - 2 * ( C1.at(5) * P0.at(4) + C1.at(6) * P0.at(6) )});
+        OM.insert({EvolutionBasisQCD::PQQ,  ( nf / 6. ) * O21gmVq - 2 * P1.at(3) + ( gFq0 + 2 * b0 ) * C1.at(3) - 2 * ( ( 6. / nf ) * C1.at(3) * P0.at(3) + C1.at(4) * P0.at(5) )});
+        OM.insert({EvolutionBasisQCD::PQG,                        - 2 * P1.at(4) + ( gFq0 + 2 * b0 ) * C1.at(4) - 2 * ( ( 6. / nf ) * C1.at(3) * P0.at(4) + C1.at(4) * P0.at(6) )});
+        OM.insert({EvolutionBasisQCD::PGQ,                        - 2 * P1.at(5) + ( gFg0 + 2 * b0 ) * C1.at(5) - 2 * ( ( 6. / nf ) * C1.at(5) * P0.at(3) + C1.at(6) * P0.at(5) )});
+        OM.insert({EvolutionBasisQCD::PGG,                O21gmVg - 2 * P1.at(6) + ( gFg0 + 2 * b0 ) * C1.at(6) - 2 * ( ( 6. / nf ) * C1.at(5) * P0.at(4) + C1.at(6) * P0.at(6) )});
         C21ff.insert({nf, OM});
       }
 
@@ -317,24 +317,23 @@ namespace apfel
     std::map<int, std::map<int, Operator>> C22ff;
     for (int nf = nfi; nf <= nff; nf++)
       {
-        const double b0    = beta0qcd(nf);
-        const double gv0q  = gammaFq0();
-        const double gv0g  = gammaFg0(nf);
-        const double gcp   = gammaK1(nf);
-        const double factq = - ( gv0q + b0 ) / 2;
-        const double factg = - ( gv0g + b0 ) / 2;
-        const Operator O22gmVq = ( CF * gcp / 8 + gv0q * ( 2 * b0 + gv0q ) / 8 ) * Id;
-        const Operator O22gmVg = ( CA * gcp / 8 + gv0g * ( 2 * b0 + gv0g ) / 8 ) * Id;
+        const double b0   = beta0qcd(nf);
+        const double gK0  = gammaK0();
+        const double gK1  = gammaK1(nf);
+        const double gFq0 = gammaFq0();
+        const double gFg0 = gammaFg0(nf);
+        const Operator O22gmVq = ( b0 * gFq0 + pow(gFq0, 2) / 2 - CF * gK1 / 2 ) * Id;
+        const Operator O22gmVg = ( b0 * gFg0 + pow(gFg0, 2) / 2 - CA * gK1 / 2 ) * Id;
         const auto P0 = DglapObjff.at(nf).SplittingFunctions.at(0);
         const auto C1 = C10ff.at(nf);
         std::map<int, Operator> OM;
-        OM.insert({EvolutionBasisQCD::PNSP, O22gmVq + factq * P0.at(0) + CF * C1.at(0) + P0.at(0) * P0.at(0) / 2});
-        OM.insert({EvolutionBasisQCD::PNSM, O22gmVq + factq * P0.at(1) + CF * C1.at(1) + P0.at(1) * P0.at(1) / 2});
-        OM.insert({EvolutionBasisQCD::PNSV, O22gmVq + factq * P0.at(2) + CF * C1.at(2) + P0.at(2) * P0.at(2) / 2});
-        OM.insert({EvolutionBasisQCD::PQQ,  ( nf / 6. ) * ( O22gmVq + factq * P0.at(3) + CF * C1.at(3) + ( P0.at(3) * P0.at(3) + P0.at(4) * P0.at(5) ) / 2 )});
-        OM.insert({EvolutionBasisQCD::PQG,                            factq * P0.at(4) + CF * C1.at(4) + ( P0.at(3) * P0.at(4) + P0.at(4) * P0.at(6) ) / 2});
-        OM.insert({EvolutionBasisQCD::PGQ,            ( nf / 6. ) * ( factg * P0.at(5) + CA * C1.at(5) + ( P0.at(5) * P0.at(3) + P0.at(6) * P0.at(5) ) / 2 )});
-        OM.insert({EvolutionBasisQCD::PGG,                  O22gmVg + factg * P0.at(6) + CA * C1.at(6) + ( P0.at(5) * P0.at(4) + P0.at(6) * P0.at(6) ) / 2});
+        OM.insert({EvolutionBasisQCD::PNSP, O22gmVq - 2 * ( b0 + gFq0 ) * P0.at(0) - CF * gK0 / 2 * C1.at(0) + 2 * P0.at(0) * P0.at(0)});
+        OM.insert({EvolutionBasisQCD::PNSM, O22gmVq - 2 * ( b0 + gFq0 ) * P0.at(1) - CF * gK0 / 2 * C1.at(1) + 2 * P0.at(1) * P0.at(1)});
+        OM.insert({EvolutionBasisQCD::PNSV, O22gmVq - 2 * ( b0 + gFq0 ) * P0.at(2) - CF * gK0 / 2 * C1.at(2) + 2 * P0.at(2) * P0.at(2)});
+        OM.insert({EvolutionBasisQCD::PQQ,  ( nf / 6. ) * O22gmVq - 2 * ( b0 + gFq0 ) * P0.at(3) - CF * gK0 / 2 * C1.at(3) + 2 * ( ( 6. / nf ) * P0.at(3) * P0.at(3) + P0.at(4) * P0.at(5) )});
+        OM.insert({EvolutionBasisQCD::PQG,                        - 2 * ( b0 + gFq0 ) * P0.at(4) - CF * gK0 / 2 * C1.at(4) + 2 * ( ( 6. / nf ) * P0.at(3) * P0.at(4) + P0.at(4) * P0.at(6) )});
+        OM.insert({EvolutionBasisQCD::PGQ,                        - 2 * ( b0 + gFg0 ) * P0.at(5) - CA * gK0 / 2 * C1.at(5) + 2 * ( ( 6. / nf ) * P0.at(5) * P0.at(3) + P0.at(6) * P0.at(5) )});
+        OM.insert({EvolutionBasisQCD::PGG,                O22gmVg - 2 * ( b0 + gFg0 ) * P0.at(6) - CA * gK0 / 2 * C1.at(6) + 2 * ( ( 6. / nf ) * P0.at(5) * P0.at(4) + P0.at(6) * P0.at(6) )});
         C22ff.insert({nf, OM});
       }
 
@@ -353,10 +352,10 @@ namespace apfel
         OM.insert({EvolutionBasisQCD::PNSP, O23gmVq + CF * gK0 * P0.at(0)});
         OM.insert({EvolutionBasisQCD::PNSM, O23gmVq + CF * gK0 * P0.at(1)});
         OM.insert({EvolutionBasisQCD::PNSV, O23gmVq + CF * gK0 * P0.at(2)});
-        OM.insert({EvolutionBasisQCD::PQQ,  ( nf / 6. ) * ( O23gmVq + CF * gK0 * P0.at(3) )});
-        OM.insert({EvolutionBasisQCD::PQG,                          + CF * gK0 * P0.at(4)});
-        OM.insert({EvolutionBasisQCD::PGQ,            + ( nf / 6. ) * CA * gK0 * P0.at(5)});
-        OM.insert({EvolutionBasisQCD::PGG,                  O23gmVg + CA * gK0 * P0.at(6)});
+        OM.insert({EvolutionBasisQCD::PQQ,  ( nf / 6. ) * O23gmVq + CF * gK0 * P0.at(3)});
+        OM.insert({EvolutionBasisQCD::PQG,                        + CF * gK0 * P0.at(4)});
+        OM.insert({EvolutionBasisQCD::PGQ,                        + CA * gK0 * P0.at(5)});
+        OM.insert({EvolutionBasisQCD::PGG,                O23gmVg + CA * gK0 * P0.at(6)});
         C23ff.insert({nf, OM});
       }
 
@@ -546,9 +545,8 @@ namespace apfel
         nfi++;
 
     // ===============================================================
-    // Identity and zero operators
-    const Operator Id  {g, Identity{}, IntEps};
-    const Operator Zero{g, Null{},     IntEps};
+    // Zero operator
+    const Operator Zero{g, Null{}, IntEps};
 
     // ===============================================================
     // NLO matching functions operators
@@ -566,35 +564,7 @@ namespace apfel
         C10pdf.insert({nf, OM});
       }
 
-    // Terms proportion to one power of log(mu0/mub)
-    std::map<int, std::map<int, Operator>> C11pdf;
-    for (int nf = nfi; nf <= nff; nf++)
-      {
-        const Operator O11gmVg = gammaFg0(nf) * Id;
-        const auto P0 = DglapObjpdf.at(nf).SplittingFunctions.at(0);
-        std::map<int, Operator> OM;
-        for (int iOp = 0; iOp < 5; iOp++)
-          OM.insert({iOp, Zero});
-        OM.insert({EvolutionBasisQCD::PGQ,  - ( nf / 3. ) * P0.at(5)});
-        OM.insert({EvolutionBasisQCD::PGG,    O11gmVg - 2 * P0.at(6)});
-        C11pdf.insert({nf, OM});
-      }
-
-    // Terms proportion to two powers of log(mu0/mub)
-    std::map<int, std::map<int, Operator>> C12;
-    const Operator O12gmKg = - CA * gammaK0() / 2 * Id;
-    for (int nf = nfi; nf <= nff; nf++)
-      {
-        std::map<int, Operator> OM;
-        for (int iOp = 0; iOp < 5; iOp++)
-          OM.insert({iOp, Zero});
-        OM.insert({EvolutionBasisQCD::PGQ, Zero});
-        OM.insert({EvolutionBasisQCD::PGG, O12gmKg});
-        C12.insert({nf, OM});
-      }
-
-    // Terms proportion to two powers of log(mu0/mub) equal to that of
-    // PDFs.
+    // No log terms because the LO matching functions vanish.
 
     // ===============================================================
     // NNLO matching functions operators
@@ -618,15 +588,13 @@ namespace apfel
       {
         const double b0   = beta0qcd(nf);
         const double gFg0 = gammaFg0(nf);
-        const Operator O21gmVg = ( gammaFg1(nf) + CA * KCS10(nf) ) * Id;
         const auto P0 = DglapObjpdf.at(nf).SplittingFunctions.at(0);
-        const auto P1 = DglapObjpdf.at(nf).SplittingFunctions.at(1);
         const auto C1 = C10pdf.at(nf);
         std::map<int, Operator> OM;
         for (int iOp = 0; iOp < 5; iOp++)
           OM.insert({iOp, Zero});
-        OM.insert({EvolutionBasisQCD::PGQ, ( nf / 6. ) * ( - 2 * P1.at(5) + ( gFg0 + 2 * b0 ) * C1.at(5) - 2 * ( C1.at(5) * P0.at(3) + C1.at(6) * P0.at(5) ) )});
-        OM.insert({EvolutionBasisQCD::PGG,         O21gmVg - 2 * P1.at(6) + ( gFg0 + 2 * b0 ) * C1.at(6) - 2 * ( C1.at(5) * P0.at(4) + C1.at(6) * P0.at(6) )});
+        OM.insert({EvolutionBasisQCD::PGQ, ( gFg0 + 2 * b0 ) * C1.at(5) - 2 * ( ( 6. / nf ) * C1.at(5) * P0.at(3) + C1.at(6) * P0.at(5) )});
+        OM.insert({EvolutionBasisQCD::PGG, ( gFg0 + 2 * b0 ) * C1.at(6) - 2 * ( ( 6. / nf ) * C1.at(5) * P0.at(4) + C1.at(6) * P0.at(6) )});
         C21pdf.insert({nf, OM});
       }
 
@@ -634,53 +602,18 @@ namespace apfel
     std::map<int, std::map<int, Operator>> C22pdf;
     for (int nf = nfi; nf <= nff; nf++)
       {
-        const double b0   = beta0qcd(nf);
-        const double gK0  = gammaK0();
-        const double gK1  = gammaK1(nf);
-        const double gFg0 = gammaFg0(nf);
-        const Operator O22gmVg = ( b0 * gFg0 + pow(gFg0, 2) / 2 - CA * gK1 / 2 ) * Id;
-        const auto P0 = DglapObjpdf.at(nf).SplittingFunctions.at(0);
+        const double gK0 = gammaK0();
         const auto C1 = C10pdf.at(nf);
         std::map<int, Operator> OM;
         for (int iOp = 0; iOp < 5; iOp++)
           OM.insert({iOp, Zero});
-        OM.insert({EvolutionBasisQCD::PGQ, ( nf / 6. ) * (- 2 * ( b0 + gFg0 ) * P0.at(5) - CA * gK0 / 2 * C1.at(5) + 2 * ( P0.at(5) * P0.at(3) + P0.at(6) * P0.at(5) ) )});
-        OM.insert({EvolutionBasisQCD::PGG,        O22gmVg - 2 * ( b0 + gFg0 ) * P0.at(6) - CA * gK0 / 2 * C1.at(6) + 2 * ( P0.at(5) * P0.at(4) + P0.at(6) * P0.at(6) )});
+        OM.insert({EvolutionBasisQCD::PGQ, - CA * gK0 / 2 * C1.at(5)});
+        OM.insert({EvolutionBasisQCD::PGG, - CA * gK0 / 2 * C1.at(6)});
         C22pdf.insert({nf, OM});
       }
 
-    // Terms proportion to three powers of log(mu0/mub)
-    std::map<int, std::map<int, Operator>> C23pdf;
-    for (int nf = nfi; nf <= nff; nf++)
-      {
-        const double b0   = beta0qcd(nf);
-        const double gK0  = gammaK0();
-        const double gFg0 = gammaFg0(nf);
-        const Operator O23gmVg = CA * gK0 * ( - gFg0 / 2 - 2 * b0 / 3 ) * Id;
-        const auto P0 = DglapObjpdf.at(nf).SplittingFunctions.at(0);
-        std::map<int, Operator> OM;
-        for (int iOp = 0; iOp < 5; iOp++)
-          OM.insert({iOp, Zero});
-        OM.insert({EvolutionBasisQCD::PGQ, + ( nf / 6. ) *  CA * gK0 * P0.at(5)});
-        OM.insert({EvolutionBasisQCD::PGG,        O23gmVg + CA * gK0 * P0.at(6)});
-        C23pdf.insert({nf, OM});
-      }
-
-    // Terms proportion to four powers of log(mu0/mub)
-    std::map<int, std::map<int, Operator>> C24;
-    const double gK0 = gammaK0();
-    const Operator O24gmVg = pow(CA * gK0, 2) / 8 * Id;
-    for (int nf = nfi; nf <= nff; nf++)
-      {
-        std::map<int, Operator> OM;
-        for (int iOp = 0; iOp < 5; iOp++)
-          OM.insert({iOp, Zero});
-        OM.insert({EvolutionBasisQCD::PGQ, Zero});
-        OM.insert({EvolutionBasisQCD::PGG, O24gmVg});
-        C24.insert({nf, OM});
-      }
-
-    // FFs (unknown, thus set to zero)
+    // Terms proportion to three and four powers of log(mu0/mub)
+    // vanish. FFs are unknown, thus set to zero.
     std::map<int, Operator> ZeroOp;
     for (int iOp = 0; iOp < 7; iOp++)
       ZeroOp.insert({iOp, Zero});
@@ -737,8 +670,8 @@ namespace apfel
 
         // PDFs
         obj.MatchingFunctionsPDFs.insert({0, {{evb, ZeroOp}}});
-        obj.MatchingFunctionsPDFs.insert({1, {{evb, C10pdf.at(nf)}, {evb, C11pdf.at(nf)}, {evb, C12.at(nf)}}});
-        obj.MatchingFunctionsPDFs.insert({2, {{evb, C20pdf.at(nf)}, {evb, C21pdf.at(nf)}, {evb, C22pdf.at(nf)}, {evb, C23pdf.at(nf)}, {evb, C24.at(nf)}}});
+        obj.MatchingFunctionsPDFs.insert({1, {{evb, C10pdf.at(nf)}, {evb, ZeroOp}, {evb, ZeroOp}}});
+        obj.MatchingFunctionsPDFs.insert({2, {{evb, C20pdf.at(nf)}, {evb, C21pdf.at(nf)}, {evb, C22pdf.at(nf)}, {evb, ZeroOp}, {evb, ZeroOp}}});
         obj.MatchingFunctionsPDFs.insert({3, {{evb, ZeroOp}}});
 
         // FFs
@@ -975,10 +908,10 @@ namespace apfel
         OM.insert({EvolutionBasisQCD::PNSP, O11gmVq - 2 * P0.at(0)});
         OM.insert({EvolutionBasisQCD::PNSM, O11gmVq - 2 * P0.at(1)});
         OM.insert({EvolutionBasisQCD::PNSV, O11gmVq - 2 * P0.at(2)});
-        OM.insert({EvolutionBasisQCD::PQQ,  ( nf / 6. ) * ( O11gmVq - 2 * P0.at(3) )});
-        OM.insert({EvolutionBasisQCD::PQG,                          - 2 * P0.at(4)});
-        OM.insert({EvolutionBasisQCD::PGQ,                - ( nf / 3. ) * P0.at(5)});
-        OM.insert({EvolutionBasisQCD::PGG,                  O11gmVg - 2 * P0.at(6)});
+        OM.insert({EvolutionBasisQCD::PQQ,  ( nf / 6. ) * O11gmVq - 2 * P0.at(3)});
+        OM.insert({EvolutionBasisQCD::PQG,                        - 2 * P0.at(4)});
+        OM.insert({EvolutionBasisQCD::PGQ,                        - 2 * P0.at(5)});
+        OM.insert({EvolutionBasisQCD::PGG,                O11gmVg - 2 * P0.at(6)});
         C11pdf.insert({nf, OM});
       }
 
@@ -1029,10 +962,10 @@ namespace apfel
         OM.insert({EvolutionBasisQCD::PNSP, O11gmVq - 2 * P0.at(0)});
         OM.insert({EvolutionBasisQCD::PNSM, O11gmVq - 2 * P0.at(1)});
         OM.insert({EvolutionBasisQCD::PNSV, O11gmVq - 2 * P0.at(2)});
-        OM.insert({EvolutionBasisQCD::PQQ,  ( nf / 6. ) * ( O11gmVq - 2 * P0.at(3) )});
-        OM.insert({EvolutionBasisQCD::PQG,                          - 2 * P0.at(4)});
-        OM.insert({EvolutionBasisQCD::PGQ,                - ( nf / 3. ) * P0.at(5)});
-        OM.insert({EvolutionBasisQCD::PGG,                  O11gmVg - 2 * P0.at(6)});
+        OM.insert({EvolutionBasisQCD::PQQ,  ( nf / 6. ) * O11gmVq - 2 * P0.at(3)});
+        OM.insert({EvolutionBasisQCD::PQG,                        - 2 * P0.at(4)});
+        OM.insert({EvolutionBasisQCD::PGQ,                        - 2 * P0.at(5)});
+        OM.insert({EvolutionBasisQCD::PGG,                O11gmVg - 2 * P0.at(6)});
         C11ff.insert({nf, OM});
       }
 
