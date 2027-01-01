@@ -3,7 +3,7 @@
 # These variables need to exist
 prefix=@prefix@
 
-if [[ $# -eq 0 || -n $( echo $* | egrep -- "--help|-h" ) ]]; then
+if [[ $# -eq 0 || -n $( echo $* | grep -E -- "--help|-h" ) ]]; then
     echo
     echo "apfelxx-config: configuration tool for APFEL++: A PDF Evolution Library"
     echo "                webpages: http://apfel.hepforge.org"
@@ -23,26 +23,26 @@ fi
 
 OUT=""
 
-tmp=$( echo "$*" | egrep -- '--\<prefix\>')
+tmp=$( echo "$*" | grep -E -- '--\<prefix\>')
 test -n "$tmp" && OUT="$OUT @prefix@"
 
-tmp=$( echo "$*" | egrep -- '--\<incdir\>')
+tmp=$( echo "$*" | grep -E -- '--\<incdir\>')
 test -n "$tmp" && OUT="$OUT @includedir@"
 
-tmp=$( echo "$*" | egrep -- '--\<cppflags\>')
+tmp=$( echo "$*" | grep -E -- '--\<cppflags\>')
 test -n "$tmp" && OUT="$OUT -I@includedir@"
 
-tmp=$( echo "$*" | egrep -- '--\<cxxflags\>')
+tmp=$( echo "$*" | grep -E -- '--\<cxxflags\>')
 test -n "$tmp" && OUT="$OUT -I@includedir@"
 
-tmp=$( echo "$*" | egrep -- '--\<libdir\>')
+tmp=$( echo "$*" | grep -E -- '--\<libdir\>')
 test -n "$tmp" && OUT="$OUT @libdir@"
 
-tmp=$( echo "$*" | egrep -- '--\<ldflags\>')
+tmp=$( echo "$*" | grep -E -- '--\<ldflags\>')
 test -n "$tmp" && OUT="$OUT -L@libdir@ -lapfelxx"
 
 ## Version
-tmp=$( echo "$*" | egrep -- '--\<version\>')
+tmp=$( echo "$*" | grep -E -- '--\<version\>')
 test -n "$tmp" && OUT="$OUT @apfelxx_VERSION@"
 
 echo $OUT
